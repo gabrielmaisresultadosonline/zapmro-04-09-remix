@@ -717,10 +717,16 @@ const SALES_WHATSAPP_MESSAGE = "Vim pelo site do zapmro !";
              <h2 className="text-3xl md:text-4xl font-bold mb-4">Planos que cabem no seu bolso</h2>
              <p className="text-slate-600">Escolha o plano ideal para a escala do seu negócio</p>
            </div>
+           <div className="max-w-6xl mx-auto mb-12 rounded-3xl bg-gradient-to-r from-red-600 via-red-500 to-amber-500 text-white px-6 py-5 text-center shadow-xl">
+             <p className="text-xs md:text-sm font-bold uppercase tracking-[0.2em]">🎉 Promoção de final de ano!</p>
+             <p className="mt-1 text-2xl md:text-3xl font-black">VALORES SEM JUROS!</p>
+             <p className="mt-1 text-sm md:text-base font-semibold">Parcelamento em até 12x no cartão</p>
+           </div>
            <div className="grid md:grid-cols-3 gap-6 max-w-6xl mx-auto">
              {/* Mensal */}
              <Card className="rounded-3xl border-slate-200 overflow-hidden shadow-xl hover:shadow-2xl transition-shadow flex flex-col">
                <CardHeader className="p-8 text-center pb-0">
+                 <span className="inline-block mb-3 bg-red-600 text-white text-xs font-black uppercase px-3 py-1 rounded-full">Sem juros</span>
                  <CardTitle className="text-2xl">Mensal</CardTitle>
                  <CardDescription>Para quem está começando</CardDescription>
                  <div className="mt-6">
@@ -752,6 +758,7 @@ const SALES_WHATSAPP_MESSAGE = "Vim pelo site do zapmro !";
                  Mais Popular
                </div>
                <CardHeader className="p-8 text-center pb-0">
+                 <span className="inline-block mb-3 bg-red-600 text-white text-xs font-black uppercase px-3 py-1 rounded-full">Sem juros</span>
                  <CardTitle className="text-2xl text-slate-900">6 Meses</CardTitle>
                  <CardDescription>Equilíbrio ideal</CardDescription>
                  <div className="mt-6">
@@ -759,7 +766,7 @@ const SALES_WHATSAPP_MESSAGE = "Vim pelo site do zapmro !";
                     <span className="text-4xl font-bold text-green-600">R$ 397</span>
                   </div>
                   <p className="mt-2 text-sm font-medium text-green-700 bg-green-50 py-2 rounded-lg">
-                    Ou em até 6x de <span className="text-lg font-bold">R$ 77</span> por número
+                    Ou em até 12x <b>sem juros</b> de <span className="text-lg font-bold">R$ 33,08</span> por número
                   </p>
                </CardHeader>
                <CardContent className="p-8 flex-1">
@@ -782,6 +789,7 @@ const SALES_WHATSAPP_MESSAGE = "Vim pelo site do zapmro !";
              {/* Anual */}
              <Card className="rounded-3xl border-slate-200 overflow-hidden shadow-xl hover:shadow-2xl transition-shadow flex flex-col">
                <CardHeader className="p-8 text-center pb-0">
+                 <span className="inline-block mb-3 bg-red-600 text-white text-xs font-black uppercase px-3 py-1 rounded-full">Sem juros</span>
                  <CardTitle className="text-2xl">Anual (1 ano)</CardTitle>
                  <CardDescription>Melhor custo-benefício</CardDescription>
                  <div className="mt-6">
@@ -789,7 +797,7 @@ const SALES_WHATSAPP_MESSAGE = "Vim pelo site do zapmro !";
                     <span className="text-4xl font-bold text-green-600">R$ 597</span>
                   </div>
                   <p className="mt-2 text-sm font-medium text-green-700 bg-green-50 py-2 rounded-lg">
-                    Ou em até 12x de <span className="text-lg font-bold">R$ 61</span> por número
+                    Ou em até 12x <b>sem juros</b> de <span className="text-lg font-bold">R$ 49,75</span> por número
                   </p>
                </CardHeader>
                <CardContent className="p-8 flex-1">

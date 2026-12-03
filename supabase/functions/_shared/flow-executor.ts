@@ -2,6 +2,36 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.42.0"
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+
+/** Limpa URL de botão de link: espaços/quebras fazem a Meta responder #131000. */
+export function normalizeCtaUrl(raw: unknown): string {
+  const v = String(raw ?? '').trim().replace(/[\r\n\t]+/g, '');
+  if (!/^https?:\/\//i.test(v)) return v;
+  try { return new URL(v.replace(/ /g, '%20')).toString(); } catch { return encodeURI(v); }
+}
+
+/**
+ * Envia mensagem interativa; se a Meta falhar e houver cabeçalho de mídia
+ * (imagem/vídeo que ela não conseguiu baixar → #131000 após demora),
+ * reenvia sem o cabeçalho para o texto e o botão chegarem.
+ */
+async function invokeInteractive(supabase: any, body: any) {
+  const auth = { 'Authorization': `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''}` };
+  const ia = body.interactive;
+  if (ia?.action?.parameters?.url) {
+    ia.action.parameters.url = normalizeCtaUrl(ia.action.parameters.url);
+    ia.action.parameters.display_text = String(ia.action.parameters.display_text || 'Acessar').trim().substring(0, 20) || 'Acessar';
+  }
+  let res = await supabase.functions.invoke('meta-whatsapp-crm', { headers: auth, body });
+  const failed = res.error || (res.data && res.data.success === false);
+  if (failed && ia?.header) {
+    console.warn('[EXECUTOR] Interativo com cabeçalho falhou; reenviando sem mídia:', res.data?.error || res.error?.message);
+    const { header: _h, ...rest } = ia;
+    res = await supabase.functions.invoke('meta-whatsapp-crm', { headers: auth, body: { ...body, interactive: rest } });
+  }
+  return res;
+}
+
 const DELAY_UNIT_MULTIPLIERS: Record<string, number> = {
   segundos: 1,
   minutos: 60,
@@ -134,11 +164,7 @@ export async function executeVisualNode(supabase: any, flow: any, node: any, con
           interactivePayload.header = { type: 'video', video: { link: headerVideoUrl } };
         }
         console.log(`[EXECUTOR] Invoking meta-whatsapp-crm action=sendMessage for interactive buttons. ReplyButtons: ${replyButtons.length}`);
-        const { data: result, error: invokeError } = await supabase.functions.invoke('meta-whatsapp-crm', {
-          headers: {
-            'Authorization': `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''}`
-          },
-          body: { 
+        const { data: result, error: invokeError } = await invokeInteractive(supabase, { 
             action: 'sendMessage', 
             to: waId, 
             contactId,
@@ -146,8 +172,7 @@ export async function executeVisualNode(supabase: any, flow: any, node: any, con
             meta_phone_number_id: settings?.meta_phone_number_id,
             meta_access_token: settings?.meta_access_token,
             interactive: interactivePayload
-          }
-        });
+          });
 
         if (invokeError) {
           console.error(`[EXECUTOR] Error invoking meta-whatsapp-crm for buttons:`, invokeError);
@@ -192,17 +217,14 @@ export async function executeVisualNode(supabase: any, flow: any, node: any, con
           } else if (hasVideo) {
             interactive.header = { type: 'video', video: { link: videoUrl } };
           }
-          await supabase.functions.invoke('meta-whatsapp-crm', {
-            headers: { 'Authorization': `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''}` },
-            body: {
+          await invokeInteractive(supabase, {
               action: 'sendMessage',
               to: waId,
               contactId,
               meta_phone_number_id: settings?.meta_phone_number_id,
               meta_access_token: settings?.meta_access_token,
               interactive
-            }
-          });
+            });
           await wait(500);
         }
       } else if (text) {
@@ -633,9 +655,7 @@ export async function executeVisualNode(supabase: any, flow: any, node: any, con
       const { data: settings } = await getSendCredentials(supabase, flow.user_id, contactId);
 
       if (kind === 'link' && /^https?:\/\//i.test(rawValue)) {
-        await supabase.functions.invoke('meta-whatsapp-crm', {
-          headers: { 'Authorization': `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''}` },
-          body: {
+        await invokeInteractive(supabase, {
             action: 'sendMessage', to: waId, contactId, nodeId: node.id,
             meta_phone_number_id: settings?.meta_phone_number_id,
             meta_access_token: settings?.meta_access_token,
@@ -644,8 +664,7 @@ export async function executeVisualNode(supabase: any, flow: any, node: any, con
               body: { text: bodyText },
               action: { name: 'cta_url', parameters: { display_text: buttonLabel, url: rawValue } }
             }
-          }
-        });
+          });
       } else {
         // PIX / código copia e cola: mensagem de texto + o código puro em bolha separada,
         // que o WhatsApp já permite copiar nativamente (toque e segure / clique).
@@ -764,15 +783,12 @@ export async function executeVisualNode(supabase: any, flow: any, node: any, con
                 }
               }
             };
-            await supabase.functions.invoke('meta-whatsapp-crm', {
-              headers: { 'Authorization': `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''}` },
-              body: {
+            await invokeInteractive(supabase, {
                 action: 'sendMessage', to: waId, contactId,
                 meta_phone_number_id: settings?.meta_phone_number_id,
                 meta_access_token: settings?.meta_access_token,
                 interactive
-              }
-            });
+              });
             await wait(500);
           }
         } catch (e: any) {

@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Permitir reordenar os botões de fluxo por alça de arraste e pelo número da posição, preservando as setas e a preferência local.
+- [x] Validar os movimentos com quatro testes e conferir posição digitada, arraste e setas na prévia isolada.
+
 - [x] Adicionar tempo de resposta por número no Agente I.A.: padrão 15s, renovação de 20s e duração personalizada em segundos/minutos; fila persistente na migração 146.
 - [x] Validar 22 testes (incluindo PostgreSQL e reserva concorrente), verificação do agente e controles em 1280px/390px.
 - [ ] Aplicar migração 146 e validar envio real com o CRM fechado: depende da atualização na VPS externa e de acesso autenticado indisponível nesta prévia.

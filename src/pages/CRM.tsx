@@ -13,6 +13,8 @@ import { getMessageTranslationDisplay } from '@/lib/messageTranslationDisplay';
 import { useConversationTranslation } from '@/components/crm/useConversationTranslation';
 import { HumanAlertSettings } from '@/components/crm/HumanAlertSettings';
 import { AiResponseTimingSettings } from '@/components/crm/AiResponseTimingSettings';
+import { FlowOrderSettings } from '@/components/crm/FlowOrderSettings';
+import { orderFlowsByPreference } from '@/lib/flowBarOrder';
 import { useState, useEffect, useRef, useMemo, useCallback, Fragment } from 'react';
 import { WhatsAppAudioPlayer } from '@/components/crm/WhatsAppAudioPlayer';
 import AdReferralCard, { type AdReferralData } from '@/components/crm/AdReferralCard';
@@ -7525,14 +7527,7 @@ const CRM = () => {
 
                               {showFlows && (() => {
                                 const activeFlows = flows.filter(f => f.is_active);
-                                const order = flowBarPrefs.order || [];
-                                const ordered = [...activeFlows].sort((a, b) => {
-                                  const ia = order.indexOf(a.id); const ib = order.indexOf(b.id);
-                                  if (ia === -1 && ib === -1) return 0;
-                                  if (ia === -1) return 1;
-                                  if (ib === -1) return -1;
-                                  return ia - ib;
-                                });
+                                const ordered = orderFlowsByPreference(activeFlows, flowBarPrefs.order || []);
                                 const scale = (flowBarPrefs.size || 100) / 100;
                                 const c = FLOW_BAR_COLORS[flowBarPrefs.color] || FLOW_BAR_COLORS.blue;
                                  const layoutClass = flowBarPrefs.layout === 'scroll'
@@ -12541,44 +12536,11 @@ const CRM = () => {
               </div>
             </div>
 
-            <div>
-              <Label className="text-xs font-bold mb-1.5 block">Ordem dos botões</Label>
-              <div className="border rounded-md divide-y max-h-56 overflow-y-auto">
-                {(() => {
-                  const activeFlows = flows.filter(f => f.is_active);
-                  const order = flowBarPrefs.order || [];
-                  const ordered = [...activeFlows].sort((a, b) => {
-                    const ia = order.indexOf(a.id); const ib = order.indexOf(b.id);
-                    if (ia === -1 && ib === -1) return 0;
-                    if (ia === -1) return 1;
-                    if (ib === -1) return -1;
-                    return ia - ib;
-                  });
-                  const move = (idx: number, dir: -1 | 1) => {
-                    const arr = ordered.map(f => f.id);
-                    const ni = idx + dir;
-                    if (ni < 0 || ni >= arr.length) return;
-                    [arr[idx], arr[ni]] = [arr[ni], arr[idx]];
-                    setFlowBarPrefs(p => ({ ...p, order: arr }));
-                  };
-                  if (ordered.length === 0) {
-                    return <div className="p-3 text-xs text-muted-foreground text-center">Nenhum fluxo ativo</div>;
-                  }
-                  return ordered.map((f, idx) => (
-                    <div key={f.id} className="flex items-center gap-2 px-2 py-1.5">
-                      <span className="text-[10px] text-muted-foreground tabular-nums w-5">{idx + 1}.</span>
-                      <span className="text-xs font-medium flex-1 truncate">{f.name}</span>
-                      <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => move(idx, -1)} disabled={idx === 0}>
-                        <LucideIcons.ChevronUp className="w-3.5 h-3.5" />
-                      </Button>
-                      <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => move(idx, 1)} disabled={idx === ordered.length - 1}>
-                        <LucideIcons.ChevronDown className="w-3.5 h-3.5" />
-                      </Button>
-                    </div>
-                  ));
-                })()}
-              </div>
-            </div>
+            <FlowOrderSettings
+              flows={flows.filter(flow => flow.is_active)}
+              order={flowBarPrefs.order || []}
+              onOrderChange={(order) => setFlowBarPrefs(previous => ({ ...previous, order }))}
+            />
           </div>
           <DialogFooter>
             <Button

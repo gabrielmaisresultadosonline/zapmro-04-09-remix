@@ -1,5 +1,7 @@
 ## Decisões de arquitetura
 
+- AI reply timing is stored per WhatsApp number and debounced in a service-only PostgreSQL queue; the host ticker claims due replies atomically, superseded generations cannot send, and ambiguous failures are never automatically retried.
+
 - Scheduled messages are claimed atomically in PostgreSQL and dispatched by the existing server ticker through the central send actions; ambiguous sends fail without automatic retries to prevent duplicates.
 - Conversation translation settings and cached results live in dedicated owner-scoped PostgreSQL tables; provider calls use the shared OpenAI key resolver, preserve originals and never alter AI/flow state.
 - Translated message display uses one shared content-selection rule for the comparison and ordinary body; only text is replaced so media and interactive controls remain intact.

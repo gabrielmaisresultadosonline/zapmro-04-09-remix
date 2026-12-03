@@ -1,5 +1,9 @@
 # Roadmap
 
+- [x] Adicionar tempo de resposta por número no Agente I.A.: padrão 15s, renovação de 20s e duração personalizada em segundos/minutos; fila persistente na migração 146.
+- [x] Validar 22 testes (incluindo PostgreSQL e reserva concorrente), verificação do agente e controles em 1280px/390px.
+- [ ] Aplicar migração 146 e validar envio real com o CRM fechado: depende da atualização na VPS externa e de acesso autenticado indisponível nesta prévia.
+
 - [x] Corrigir a expiração de mídia que acumulou consultas por até 15 horas: limitar varredura e concorrência, preservando referências e contatos.
 - [x] Validar dez testes em PostgreSQL e seleção indexada com 50 mil arquivos; fornecer atualização/diagnóstico seguro em deploy/CORRIGIR-LENTIDAO-MIDIAS.md.
 - [ ] Aplicar migração 135 e medir CPU, disco e abertura real do CRM: depende de acesso à VPS externa do usuário.

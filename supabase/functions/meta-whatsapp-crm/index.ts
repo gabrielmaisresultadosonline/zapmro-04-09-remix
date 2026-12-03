@@ -7,6 +7,8 @@ import { transcribeOnce } from "../_shared/audio-transcript-cache.ts"
 import { AI_CONTEXT_RESPONSE_RULE, resolveAiResponseDecision } from "../_shared/ai-response-policy.ts"
 import { resolveOpenAiKey, markOpenAiKeyRejected, cleanOpenAiKey } from "../_shared/openai-key.ts"
 import { dispatchScheduled } from '../_shared/scheduled-dispatch.ts'
+import { getAiResponseTiming } from '../_shared/ai-response-timing.ts'
+import { dispatchAiResponses, isAiResponseCurrent } from '../_shared/ai-response-queue.ts'
 import { isAlreadyInLanguage } from '../_shared/language-detect.ts'
 import { TranslationSettingsSchema, TranslateSchema, getTranslationSettings, translateText, translateMessage, autoTranslateIncoming } from '../_shared/conversation-translation.ts'
 import { executeVisualNode, processStep } from "../_shared/flow-executor.ts"
@@ -992,6 +994,8 @@ async function _transcribeAudioForAi(apiKey: string, audioUrl: string) {
    whatsappNumberId?: string | null,
    /** Quem clicou em "Responder" no CRM: a chave salva por essa pessoa também vale. */
    requesterUserId?: string | null,
+   /** Reserva interna do ticker; nunca fornecida pelo navegador. */
+   responseClaimToken?: string,
  ) {
    const aiRunId = crypto.randomUUID().slice(0, 8);
    const aiLog = (stage: string, details: Record<string, unknown> = {}) => {
@@ -1025,7 +1029,7 @@ async function _transcribeAudioForAi(apiKey: string, audioUrl: string) {
    }
    let messageText = text;
 
-    const { data: baseSettings, error: settingsError } = await supabase.from('crm_settings').select('openai_api_key, meta_phone_number_id, meta_access_token, vps_transcoder_url, ai_agent_enabled, ai_kanban_auto_organizer, ai_send_bundled, business_description, ai_system_prompt').eq('user_id', userId).maybeSingle();
+    const { data: baseSettings, error: settingsError } = await supabase.from('crm_settings').select('openai_api_key, meta_phone_number_id, meta_access_token, vps_transcoder_url, ai_agent_enabled, ai_kanban_auto_organizer, ai_send_bundled, business_description, ai_system_prompt, ai_response_delay_mode, ai_response_delay_seconds').eq('user_id', userId).maybeSingle();
   
   if (settingsError) {
     console.error(`[AI-AGENT] Error fetching settings for user ${userId}:`, settingsError);
@@ -1088,6 +1092,22 @@ async function _transcribeAudioForAi(apiKey: string, audioUrl: string) {
     return { success: false, error: 'meta_credentials_missing', whatsapp_number_id: boxId };
   }
 
+  // Respostas a mensagens recebidas ficam no banco, sem prender o webhook
+  // por segundos/minutos. Aberturas de fluxo e cliques manuais continuam imediatos.
+  if (sourceMessageId && !requesterUserId && !responseClaimToken) {
+    const timing = getAiResponseTiming(aiSettings);
+    const { data, error } = await supabase.rpc('crm_enqueue_ai_response', {
+      p_contact_id: contact.id, p_source_message_id: sourceMessageId,
+      p_initial_seconds: timing.initialSeconds, p_renewal_seconds: timing.renewalSeconds,
+    });
+    if (error) throw new Error(`Não foi possível agendar a resposta da I.A.: ${error.message}`);
+    aiLog('response_queued', { ...timing, ...data });
+    return { success: true, ...data };
+  }
+  if (responseClaimToken && sourceMessageId && !(await isAiResponseCurrent(supabase, contact.id, sourceMessageId, responseClaimToken))) {
+    return { success: true, skipped: 'superseded_response' };
+  }
+
   // Chave que a OpenAI realmente aceita: cadastro de quem acionou, dono do
   // contato, dono do número, legado e, por último, a do servidor. Antes, se o
   // cadastro não fosse lido, caía direto na chave do servidor (cancelada).
@@ -1144,36 +1164,21 @@ async function _transcribeAudioForAi(apiKey: string, audioUrl: string) {
       return { success: true, skipped: 'already_replied' };
     }
 
-    // Espera de acomodação: o cliente costuma mandar 2-3 mensagens seguidas
-    // ("oi" / "tudo bem?" / "quero saber o preço"). Sem esta espera a IA
-    // respondia cada uma separadamente, quase sempre repetindo a mesma coisa.
-    // Aqui a execução aguarda a conversa ficar "quieta": se chegar mensagem
-    // nova durante a janela, esta execução é descartada e a execução da
-    // mensagem mais nova responde tudo de uma vez, com o histórico completo.
-    const AI_SETTLE_WINDOW_MS = 9000;
-    const AI_SETTLE_STEP_MS = 2500;
-    let settleWaited = 0;
-    let latestInboundAfterWait: any = null;
-    while (true) {
-      await wait(AI_SETTLE_STEP_MS);
-      settleWaited += AI_SETTLE_STEP_MS;
-      const { data: latestInbound } = await supabase
+    // A espera já venceu na fila. Busca a mensagem efetiva para áudio/mídia.
+    const { data: latestInboundAfterWait } = await supabase
         .from('crm_messages')
         .select('id, meta_message_id, content, message_type, media_url')
         .eq('contact_id', contact.id)
         .eq('direction', 'inbound')
         .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
         .limit(1)
         .maybeSingle();
-
-      if (latestInbound?.meta_message_id && latestInbound.meta_message_id !== sourceMessageId) {
-        aiLog('skipped_newer_message', { newest_message_id: latestInbound.meta_message_id, waited_ms: settleWaited });
+      if (latestInboundAfterWait?.meta_message_id && latestInboundAfterWait.meta_message_id !== sourceMessageId) {
+        aiLog('skipped_newer_message', { newest_message_id: latestInboundAfterWait.meta_message_id });
         console.log(`[AI-AGENT] Newer inbound message arrived for ${waId}. Skipping stale response for ${sourceMessageId}.`);
         return { success: true, skipped: 'newer_message_waiting' };
       }
-      latestInboundAfterWait = latestInbound;
-      if (settleWaited >= AI_SETTLE_WINDOW_MS) break;
-    }
 
     // Transcreve internamente caso a última mensagem seja áudio.
     const resolvedLatest = await resolveInboundMessageText(supabase, OPENAI_API_KEY, latestInboundAfterWait);
@@ -1481,6 +1486,12 @@ MODO SÓ CONFERIR COMPROVANTE (TEM PRIORIDADE SOBRE TODAS AS REGRAS ACIMA):
       return { success: false, error: friendly };
     }
     
+    // Mensagem recebida enquanto o modelo pensava invalida esta geração,
+    // inclusive entregáveis e mudanças de fluxo/etiqueta.
+    if (responseClaimToken && sourceMessageId && !(await isAiResponseCurrent(supabase, contact.id, sourceMessageId, responseClaimToken))) {
+      aiLog('skipped_superseded_model_result');
+      return { success: true, skipped: 'superseded_response' };
+    }
     const responseDecision = resolveAiResponseDecision(
       String(aiData.choices?.[0]?.message?.content || ''),
       processedRecentMessages.some((m) => m.direction === 'outbound'),
@@ -7003,6 +7014,9 @@ async function fetchAndStoreIncomingMedia(
         return await handleProcessWebhook(supabase, body.entry, false, userId || undefined);
       }
     if (action === 'processScheduled') {
+      const tickAi = () => dispatchAiResponses(supabase, (contact, sourceId, token) =>
+        processAiAgentResponse(supabase, contact, contact.wa_id, undefined, sourceId, contact.user_id, contact.whatsapp_number_id || null, null, token));
+      runInBackground(tickAi().catch((err:any)=>console.error('[AI-TIMING] Rodada falhou:',err?.message||String(err))));
       // Independent persistent queue: failure never blocks existing flow timers.
       runInBackground(dispatchScheduled(supabase).catch((err:any)=>console.error('[SCHEDULED] Rodada falhou:',err?.message||String(err))));
       // Renovação da janela do atendente humano (auxiliar, nunca bloqueia fluxos).
@@ -7218,6 +7232,7 @@ async function fetchAndStoreIncomingMedia(
       const pollUntil = Date.now() + 13_000;
       while (Date.now() < pollUntil) {
         await new Promise((r) => setTimeout(r, 1000));
+        runInBackground(tickAi().catch((err:any)=>console.error('[AI-TIMING] Rodada falhou:',err?.message||String(err))));
         const { data: readyNow } = await supabase
           .from('crm_contacts')
           .select('id, wa_id, user_id, current_flow_id, current_node_id, flow_timeout_minutes, flow_timeout_node_id, last_flow_interaction, flow_state, next_execution_time, last_message_received_at')

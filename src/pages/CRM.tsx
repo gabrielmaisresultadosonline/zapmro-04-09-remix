@@ -12,6 +12,7 @@ import { MessageTranslation } from '@/components/crm/MessageTranslation';
 import { getMessageTranslationDisplay } from '@/lib/messageTranslationDisplay';
 import { useConversationTranslation } from '@/components/crm/useConversationTranslation';
 import { HumanAlertSettings } from '@/components/crm/HumanAlertSettings';
+import { AiResponseTimingSettings } from '@/components/crm/AiResponseTimingSettings';
 import { useState, useEffect, useRef, useMemo, useCallback, Fragment } from 'react';
 import { WhatsAppAudioPlayer } from '@/components/crm/WhatsAppAudioPlayer';
 import AdReferralCard, { type AdReferralData } from '@/components/crm/AdReferralCard';
@@ -648,6 +649,8 @@ const CRM = () => {
      ai_send_bundled: false,
      ai_human_alert_enabled: false,
      ai_human_alert_phone: '',
+    ai_response_delay_mode: 'default',
+    ai_response_delay_seconds: 15,
     ai_operation_mode: 'chat',
     ai_recovery_enabled: false,
     ai_recovery_delay_minutes: 60,
@@ -3079,6 +3082,7 @@ const CRM = () => {
             'ai_recovery_enabled','ai_recovery_delay_minutes','ai_recovery_max_attempts','ai_recovery_finalized_status','ai_recovery_scope',
            'ai_agent_trigger','ai_agent_trigger_keyword','ai_agent_prompt','ai_agent_label_on_transfer',
            'ai_human_alert_enabled','ai_human_alert_phone',
+           'ai_response_delay_mode','ai_response_delay_seconds',
            'auto_generate_strategy','strategy_generation_prompt',
            'initial_auto_response_enabled','initial_response_text','initial_response_buttons','initial_flow_id',
             'shortcut_size','tag_size','save_deleted_messages',
@@ -8912,6 +8916,16 @@ const CRM = () => {
                   <HumanAlertSettings
                     enabled={!!metaSettings.ai_human_alert_enabled}
                     phone={String(metaSettings.ai_human_alert_phone || '')}
+                    onSave={async (patch) => {
+                      setMetaSettings((previous: typeof metaSettings) => ({ ...previous, ...patch }));
+                      await handleSaveSettings({ ...metaSettings, ...patch });
+                    }}
+                  />
+
+                  <AiResponseTimingSettings
+                    mode={metaSettings.ai_response_delay_mode || 'default'}
+                    seconds={Number(metaSettings.ai_response_delay_seconds) || 15}
+                    saving={saving}
                     onSave={async (patch) => {
                       setMetaSettings((previous: typeof metaSettings) => ({ ...previous, ...patch }));
                       await handleSaveSettings({ ...metaSettings, ...patch });

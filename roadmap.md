@@ -1,5 +1,9 @@
 # Roadmap
 
+- [x] Corrigir regressão dos fluxos com botão e imagem: nunca repetir sem mídia, preparar o cabeçalho pelo ID da Meta e respeitar falhas dos botões de link.
+- [x] Reproduzir a falha anterior e validar 14 testes de envio, mídia, falhas e organização com compilação sem erros.
+- [ ] Confirmar um fluxo real com imagem e botão após atualizar a VPS: depende do Meta e da conta externa do usuário.
+
 - [x] Permitir reordenar os botões de fluxo por alça de arraste e pelo número da posição, preservando as setas e a preferência local.
 - [x] Validar os movimentos com quatro testes e conferir posição digitada, arraste e setas na prévia isolada.
 

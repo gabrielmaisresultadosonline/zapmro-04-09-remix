@@ -11,9 +11,8 @@ export function normalizeCtaUrl(raw: unknown): string {
 }
 
 /**
- * Envia mensagem interativa; se a Meta falhar e houver cabeçalho de mídia
- * (imagem/vídeo que ela não conseguiu baixar → #131000 após demora),
- * reenvia sem o cabeçalho para o texto e o botão chegarem.
+ * Envia uma única vez. Falha ou resposta perdida nunca pode provocar outra
+ * mensagem sem mídia: além de alterar o conteúdo, a primeira pode ter chegado.
  */
 async function invokeInteractive(supabase: any, body: any) {
   const auth = { 'Authorization': `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''}` };
@@ -22,12 +21,13 @@ async function invokeInteractive(supabase: any, body: any) {
     ia.action.parameters.url = normalizeCtaUrl(ia.action.parameters.url);
     ia.action.parameters.display_text = String(ia.action.parameters.display_text || 'Acessar').trim().substring(0, 20) || 'Acessar';
   }
-  let res = await supabase.functions.invoke('meta-whatsapp-crm', { headers: auth, body });
-  const failed = res.error || (res.data && res.data.success === false);
-  if (failed && ia?.header) {
-    console.warn('[EXECUTOR] Interativo com cabeçalho falhou; reenviando sem mídia:', res.data?.error || res.error?.message);
-    const { header: _h, ...rest } = ia;
-    res = await supabase.functions.invoke('meta-whatsapp-crm', { headers: auth, body: { ...body, interactive: rest } });
+  return await supabase.functions.invoke('meta-whatsapp-crm', { headers: auth, body });
+}
+
+function assertInteractiveSent(res: any) {
+  if (res?.error) throw res.error;
+  if (res?.data?.success === false) {
+    throw new Error(res.data.error || res.data.message || 'A Meta não confirmou o envio do botão.');
   }
   return res;
 }
@@ -217,14 +217,14 @@ export async function executeVisualNode(supabase: any, flow: any, node: any, con
           } else if (hasVideo) {
             interactive.header = { type: 'video', video: { link: videoUrl } };
           }
-          await invokeInteractive(supabase, {
-              action: 'sendMessage',
-              to: waId,
-              contactId,
-              meta_phone_number_id: settings?.meta_phone_number_id,
-              meta_access_token: settings?.meta_access_token,
-              interactive
-            });
+          assertInteractiveSent(await invokeInteractive(supabase, {
+            action: 'sendMessage',
+            to: waId,
+            contactId,
+            meta_phone_number_id: settings?.meta_phone_number_id,
+            meta_access_token: settings?.meta_access_token,
+            interactive
+          }));
           await wait(500);
         }
       } else if (text) {
@@ -655,16 +655,16 @@ export async function executeVisualNode(supabase: any, flow: any, node: any, con
       const { data: settings } = await getSendCredentials(supabase, flow.user_id, contactId);
 
       if (kind === 'link' && /^https?:\/\//i.test(rawValue)) {
-        await invokeInteractive(supabase, {
-            action: 'sendMessage', to: waId, contactId, nodeId: node.id,
-            meta_phone_number_id: settings?.meta_phone_number_id,
-            meta_access_token: settings?.meta_access_token,
-            interactive: {
-              type: 'cta_url',
-              body: { text: bodyText },
-              action: { name: 'cta_url', parameters: { display_text: buttonLabel, url: rawValue } }
-            }
-          });
+        assertInteractiveSent(await invokeInteractive(supabase, {
+          action: 'sendMessage', to: waId, contactId, nodeId: node.id,
+          meta_phone_number_id: settings?.meta_phone_number_id,
+          meta_access_token: settings?.meta_access_token,
+          interactive: {
+            type: 'cta_url',
+            body: { text: bodyText },
+            action: { name: 'cta_url', parameters: { display_text: buttonLabel, url: rawValue } }
+          }
+        }));
       } else {
         // PIX / código copia e cola: mensagem de texto + o código puro em bolha separada,
         // que o WhatsApp já permite copiar nativamente (toque e segure / clique).
@@ -721,26 +721,23 @@ export async function executeVisualNode(supabase: any, flow: any, node: any, con
         try {
           // If there are reply buttons: send interactive with media header + buttons
           if (replyButtons.length > 0 && mediaUrl) {
-            await supabase.functions.invoke('meta-whatsapp-crm', {
-              headers: { 'Authorization': `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''}` },
-              body: {
-                action: 'sendMessage', to: waId, contactId, nodeId: node.id,
-                meta_phone_number_id: settings?.meta_phone_number_id,
-                meta_access_token: settings?.meta_access_token,
-                interactive: {
-                  type: 'button',
-                  header: { type: mediaType, [mediaType]: { link: mediaUrl } },
-                  body: { text: caption || ' ' },
-                  action: {
-                    buttons: replyButtons.slice(0, 3).map((b: any, bi: number) => {
-                      const rawTitle = b.text || b.label || `Opção ${bi + 1}`;
-                      const title = rawTitle.length > 20 ? rawTitle.substring(0, 17) + '...' : rawTitle;
-                      return { type: 'reply', reply: { id: b.id || `btn_${i}_${bi}`, title } };
-                    })
-                  }
+            assertInteractiveSent(await invokeInteractive(supabase, {
+              action: 'sendMessage', to: waId, contactId, nodeId: node.id,
+              meta_phone_number_id: settings?.meta_phone_number_id,
+              meta_access_token: settings?.meta_access_token,
+              interactive: {
+                type: 'button',
+                header: { type: mediaType, [mediaType]: { link: mediaUrl } },
+                body: { text: caption || ' ' },
+                action: {
+                  buttons: replyButtons.slice(0, 3).map((b: any, bi: number) => {
+                    const rawTitle = b.text || b.label || `Opção ${bi + 1}`;
+                    const title = rawTitle.length > 20 ? rawTitle.substring(0, 17) + '...' : rawTitle;
+                    return { type: 'reply', reply: { id: b.id || `btn_${i}_${bi}`, title } };
+                  })
                 }
               }
-            });
+            }));
           } else if (mediaUrl) {
             // No reply buttons: send plain media with caption
             await supabase.functions.invoke('meta-whatsapp-crm', {
@@ -783,15 +780,16 @@ export async function executeVisualNode(supabase: any, flow: any, node: any, con
                 }
               }
             };
-            await invokeInteractive(supabase, {
-                action: 'sendMessage', to: waId, contactId,
-                meta_phone_number_id: settings?.meta_phone_number_id,
-                meta_access_token: settings?.meta_access_token,
-                interactive
-              });
+            assertInteractiveSent(await invokeInteractive(supabase, {
+              action: 'sendMessage', to: waId, contactId,
+              meta_phone_number_id: settings?.meta_phone_number_id,
+              meta_access_token: settings?.meta_access_token,
+              interactive
+            }));
             await wait(500);
           }
         } catch (e: any) {
+          // Melhor esforço intencional: um card com falha não cancela os demais.
           console.error(`[EXECUTOR] mediaCarousel card ${i} error:`, e?.message || e);
         }
       }

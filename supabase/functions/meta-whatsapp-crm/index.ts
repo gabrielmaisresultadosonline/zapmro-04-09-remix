@@ -12,6 +12,7 @@ import { dispatchAiResponses, isAiResponseCurrent } from '../_shared/ai-response
 import { isAlreadyInLanguage } from '../_shared/language-detect.ts'
 import { TranslationSettingsSchema, TranslateSchema, getTranslationSettings, translateText, translateMessage, autoTranslateIncoming } from '../_shared/conversation-translation.ts'
 import { executeVisualNode, processStep } from "../_shared/flow-executor.ts"
+import { uploadLinkedInteractiveHeader } from "../_shared/interactive-header.ts"
 import { getConversationWindow, isClickToWhatsAppReferral, WINDOW_CLOSED_MESSAGE } from "../_shared/conversation-window.ts"
 import {
   buildHumanAlertText, HUMAN_ALERT_DEDUPE_MS, HUMAN_ALERT_RENEW_BEFORE_MS, HUMAN_ALERT_RENEW_BUTTON_ID,
@@ -5491,7 +5492,26 @@ async function handleInternalSendMessage(supabase: any, phoneNumberId: string, a
          console.warn(`[SEND-MESSAGE] Interactive type 'button' missing valid buttons array for ${to}`);
       }
     }
-    payload.interactive = interactive;
+    try {
+      // Links em cabeçalhos interativos faziam a Meta baixar a mídia e, em
+      // algumas tentativas, responder #131000 depois de uma longa espera.
+      // Subimos uma vez pela conta correta e enviamos o ID confirmado.
+      payload.interactive = await uploadLinkedInteractiveHeader(interactive, async ({ type, url }) => {
+        const expectedFormat = type.toUpperCase();
+        console.log(`[INTERACTIVE-MEDIA] Preparando ${type} do cabeçalho pelo upload oficial da Meta.`);
+        return await uploadMediaToMeta(accessToken, phoneNumberId, {
+          type,
+          url,
+          mime: getTemplateMediaContentType(url, '', expectedFormat),
+          fileName: getTemplateMediaFileName(url, expectedFormat),
+        });
+      });
+    } catch (headerError: any) {
+      const reason = String(headerError?.message || headerError || 'Falha ao preparar a mídia.');
+      console.error('[INTERACTIVE-MEDIA] Envio interrompido antes da mensagem; mídia preservada para nova tentativa:', reason);
+      const message = `Não foi possível preparar ${interactive?.header?.type === 'video' ? 'o vídeo' : 'a imagem'} do fluxo: ${reason}`;
+      return jsonResponse({ success: false, code: 'INTERACTIVE_MEDIA_UPLOAD_FAILED', error: message, message }, 200);
+    }
   } else if (media) {
     console.log(`[MEDIA-DETECT] Tipo: ${media.type}, isVoice: ${isVoice}, VPS: ${vpsTranscoderUrl ? 'SIM' : 'NÃO'}`);
     if (media.type === 'video') {

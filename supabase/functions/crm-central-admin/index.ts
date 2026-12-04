@@ -149,7 +149,15 @@ serve(async (req) => {
         .select("video_url, file_name, file_size, updated_at")
         .single();
       if (error) return json({ success: false, error: error.message }, 500);
+      await queueSiteVideoTranscode(supabase, "home", videoUrl);
       return json({ success: true, video });
+    }
+
+    if (action === "site_video_transcodes") {
+      const { data, error } = await supabase.from("sales_video_transcodes")
+        .select("video_key, hls_url, transcode_status, transcode_step, transcode_progress, transcode_error, updated_at");
+      if (error) return json({ success: true, transcodes: [] });
+      return json({ success: true, transcodes: data || [] });
     }
 
     if (action === "homepage_video_stats") {
@@ -258,6 +266,7 @@ serve(async (req) => {
         .select("*")
         .single();
       if (error) return json({ success: false, error: error.message }, 500);
+      await queueSiteVideoTranscode(supabase, `onboarding_${slot}`, videoUrl);
       return json({ success: true, settings });
     }
 
@@ -1679,3 +1688,13 @@ serve(async (req) => {
     return json({ success: false, error: e.message || "Erro interno" }, 500);
   }
 });
+
+
+// Coloca o vídeo do site na fila HLS (migração 149). Best-effort: sem a
+// tabela, o MP4 continua tocando normalmente.
+// deno-lint-ignore no-explicit-any
+async function queueSiteVideoTranscode(supabase: any, key: string, sourceUrl: string) {
+  const { error } = await supabase.from("sales_video_transcodes")
+    .upsert({ video_key: key, source_url: sourceUrl, updated_at: new Date().toISOString() });
+  if (error) console.warn("[crm-central-admin] fila HLS indisponível:", error.message);
+}

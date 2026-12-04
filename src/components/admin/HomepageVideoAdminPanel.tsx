@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { BarChart3, CheckCircle2, Eye, Film, Loader2, MapPin, RefreshCw, Upload, Users, Video } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
+import { transcodeLabel, uploadSignedWithProgress, type SiteVideoTranscode } from "@/lib/siteVideos";
+import { Progress } from "@/components/ui/progress";
 import { adminCall, adminErrorMessage, adminRead, isUnconfirmed, type AdminCreds } from "@/lib/adminCentralApi";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,6 +44,23 @@ export default function HomepageVideoAdminPanel({ creds }: { creds: AdminCreds |
   const [fileKey, setFileKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [uploadPct, setUploadPct] = useState(0);
+  const [transcode, setTranscode] = useState<SiteVideoTranscode | undefined>();
+
+  const loadTranscode = useCallback(async () => {
+    if (!creds) return;
+    try {
+      const data = await adminRead<{ transcodes?: SiteVideoTranscode[] }>("site_video_transcodes", creds);
+      setTranscode((data.transcodes || []).find((t) => t.video_key === "home"));
+    } catch { /* painel continua funcionando */ }
+  }, [creds]);
+
+  useEffect(() => { void loadTranscode(); }, [loadTranscode]);
+  useEffect(() => {
+    if (!transcode || !["pending", "processing"].includes(transcode.transcode_status)) return;
+    const timer = window.setInterval(() => void loadTranscode(), 4000);
+    return () => window.clearInterval(timer);
+  }, [transcode, loadTranscode]);
 
   const load = useCallback(async () => {
     if (!creds) return;
@@ -82,10 +101,8 @@ export default function HomepageVideoAdminPanel({ creds }: { creds: AdminCreds |
         fileSize: file.size,
         fileType: file.type || "video/mp4",
       });
-      const { error: uploadError } = await supabase.storage
-        .from("assets")
-        .uploadToSignedUrl(prepared.path, prepared.token, file, { contentType: "video/mp4" });
-      if (uploadError) throw new Error(uploadError.message);
+      setUploadPct(0);
+      await uploadSignedWithProgress(prepared.path, prepared.token, file, setUploadPct);
 
       const saved = await adminCall<{ video?: HomepageVideo }>("homepage_video_save", creds, {
         path: prepared.path,
@@ -98,6 +115,7 @@ export default function HomepageVideoAdminPanel({ creds }: { creds: AdminCreds |
       setFileKey((value) => value + 1);
       toast.success("Vídeo enviado e publicado na página inicial.");
       await load();
+      await loadTranscode();
     } catch (error) {
       if (isUnconfirmed(error)) {
         toast.error("A confirmação demorou. Atualize o painel antes de tentar de novo para não repetir o envio.");
@@ -151,13 +169,24 @@ export default function HomepageVideoAdminPanel({ creds }: { creds: AdminCreds |
               {uploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
               {uploading ? "Enviando e confirmando..." : "Enviar e publicar vídeo"}
             </Button>
-            {uploading && <p className="text-xs text-[#128C7E]">Não feche esta página. O vídeo só entra no ar depois da confirmação do arquivo.</p>}
+            {uploading && (
+              <div className="space-y-1">
+                <Progress value={uploadPct} aria-label="Progresso do envio" />
+                <p className="text-xs text-[#128C7E]">{uploadPct < 100 ? `Enviando: ${uploadPct}%` : "Confirmando o arquivo no servidor..."} Não feche esta página.</p>
+              </div>
+            )}
+            {transcode && !uploading && (
+              <div className="space-y-1">
+                {transcode.transcode_status !== "ready" && transcode.transcode_status !== "error" && <Progress value={transcode.transcode_progress} aria-label="Progresso da transcodificação" />}
+                <p className="text-xs text-[#128C7E]">{transcodeLabel(transcode)}{transcode.transcode_status === "processing" ? ` · ${transcode.transcode_progress}%` : ""}</p>
+              </div>
+            )}
             <p className="text-[11px] leading-relaxed text-slate-500">Ao substituir, o vídeo anterior deixa de aparecer na página, mas seu arquivo não é apagado automaticamente.</p>
           </div>
 
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-950">
             {video?.video_url ? (
-              <video src={video.video_url} controls playsInline preload="metadata" className="aspect-video h-full w-full object-contain" aria-label="Prévia do vídeo atual da página inicial" />
+              <video src={resolveMediaUrl(video.video_url)} controls playsInline preload="metadata" className="aspect-video h-full w-full object-contain" aria-label="Prévia do vídeo atual da página inicial" />
             ) : (
               <div className="flex aspect-video flex-col items-center justify-center px-5 text-center text-white/70">
                 <Film className="mb-3 h-10 w-10" />

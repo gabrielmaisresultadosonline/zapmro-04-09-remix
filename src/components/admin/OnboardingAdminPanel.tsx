@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Film, Loader2, Megaphone, RefreshCw, Save, Upload } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
+import { transcodeLabel, uploadSignedWithProgress, type SiteVideoTranscode } from "@/lib/siteVideos";
+import { Progress } from "@/components/ui/progress";
 import { adminCall, adminErrorMessage, adminRead, isUnconfirmed, type AdminCreds } from "@/lib/adminCentralApi";
 import { DEFAULT_CONNECTION_EXPLANATION, DEFAULT_ONBOARDING_BANNER_TEXT, type OnboardingSettings } from "@/lib/onboarding";
 import { Button } from "@/components/ui/button";
@@ -40,6 +42,23 @@ export default function OnboardingAdminPanel({ creds }: { creds: AdminCreds | nu
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploadingSlot, setUploadingSlot] = useState<VideoSlot | null>(null);
+  const [uploadPct, setUploadPct] = useState(0);
+  const [transcodes, setTranscodes] = useState<SiteVideoTranscode[]>([]);
+
+  const loadTranscodes = useCallback(async () => {
+    if (!creds) return;
+    try {
+      const data = await adminRead<{ transcodes?: SiteVideoTranscode[] }>("site_video_transcodes", creds);
+      setTranscodes(data.transcodes || []);
+    } catch { /* painel continua funcionando */ }
+  }, [creds]);
+
+  useEffect(() => { void loadTranscodes(); }, [loadTranscodes]);
+  useEffect(() => {
+    if (!transcodes.some((t) => t.video_key !== "home" && ["pending", "processing"].includes(t.transcode_status))) return;
+    const timer = window.setInterval(() => void loadTranscodes(), 4000);
+    return () => window.clearInterval(timer);
+  }, [transcodes, loadTranscodes]);
 
   const load = useCallback(async () => {
     if (!creds) return;
@@ -114,10 +133,8 @@ export default function OnboardingAdminPanel({ creds }: { creds: AdminCreds | nu
         fileSize: file.size,
         fileType: file.type || "video/mp4",
       });
-      const { error: uploadError } = await supabase.storage
-        .from("assets")
-        .uploadToSignedUrl(prepared.path, prepared.token, file, { contentType: "video/mp4" });
-      if (uploadError) throw new Error(uploadError.message);
+      setUploadPct(0);
+      await uploadSignedWithProgress(prepared.path, prepared.token, file, setUploadPct);
 
       const saved = await adminCall<{ settings?: OnboardingSettings }>("onboarding_video_save", creds, {
         slot,
@@ -129,6 +146,7 @@ export default function OnboardingAdminPanel({ creds }: { creds: AdminCreds | nu
       setFiles((current) => ({ ...current, [slot]: null }));
       setFileKeys((current) => ({ ...current, [slot]: current[slot] + 1 }));
       toast.success(slot === "welcome" ? "Vídeo de boas-vindas publicado." : "Vídeo de conexão publicado.");
+      await loadTranscodes();
     } catch (error) {
       if (isUnconfirmed(error)) {
         toast.error("A confirmação demorou. Atualize o painel antes de tentar de novo para não repetir o envio.");
@@ -148,6 +166,7 @@ export default function OnboardingAdminPanel({ creds }: { creds: AdminCreds | nu
     const fileSize = isWelcome ? settings.welcome_file_size : settings.connection_file_size;
     const updatedAt = isWelcome ? settings.welcome_updated_at : settings.connection_updated_at;
     const busy = uploadingSlot === slot;
+    const transcode = transcodes.find((t) => t.video_key === `onboarding_${slot}`);
 
     return (
       <Card className="border-border bg-card p-4 sm:p-5">
@@ -163,7 +182,7 @@ export default function OnboardingAdminPanel({ creds }: { creds: AdminCreds | nu
 
         <div className="overflow-hidden rounded-lg border border-border bg-muted">
           {url ? (
-            <video key={url} src={url} controls playsInline preload="metadata" className="aspect-video h-auto w-full object-contain" aria-label={`Prévia: ${isWelcome ? "boas-vindas" : "conexão"}`} />
+            <video key={url} src={resolveMediaUrl(url)} controls playsInline preload="metadata" className="aspect-video h-auto w-full object-contain" aria-label={`Prévia: ${isWelcome ? "boas-vindas" : "conexão"}`} />
           ) : (
             <div className="flex aspect-video items-center justify-center px-4 text-center text-sm text-muted-foreground">Nenhum MP4 publicado neste espaço.</div>
           )}
@@ -189,7 +208,18 @@ export default function OnboardingAdminPanel({ creds }: { creds: AdminCreds | nu
             {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
             {busy ? "Enviando e confirmando..." : "Enviar e publicar"}
           </Button>
-          {busy && <p className="text-xs text-muted-foreground">Não feche esta página. A publicação só acontece depois que o servidor abrir o primeiro byte do arquivo.</p>}
+          {busy && (
+            <div className="space-y-1">
+              <Progress value={uploadPct} aria-label="Progresso do envio" />
+              <p className="text-xs text-muted-foreground">{uploadPct < 100 ? `Enviando: ${uploadPct}%` : "Confirmando o arquivo no servidor..."} Não feche esta página.</p>
+            </div>
+          )}
+          {transcode && !busy && (
+            <div className="space-y-1">
+              {transcode.transcode_status !== "ready" && transcode.transcode_status !== "error" && <Progress value={transcode.transcode_progress} aria-label="Progresso da transcodificação" />}
+              <p className="text-xs text-muted-foreground">{transcodeLabel(transcode)}{transcode.transcode_status === "processing" ? ` · ${transcode.transcode_progress}%` : ""}</p>
+            </div>
+          )}
         </div>
       </Card>
     );

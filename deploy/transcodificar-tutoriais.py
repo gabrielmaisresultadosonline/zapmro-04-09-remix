@@ -58,9 +58,13 @@ def remove_prefix(prefix):
         print(f"[transcoder] aviso: não removeu versão antiga {prefix}: {e}")
 
 
+# Fila atual: tutoriais (id/video_url) ou vídeos do site (video_key/source_url, migração 149).
+Q = {"table": "sales_tutorials", "key": "id", "src": "video_url", "prefix": "tutorials/hls"}
+
+
 def step(tid, text, pct):
     try:
-        sql(f"UPDATE public.sales_tutorials SET transcode_step={lit(text)}, transcode_progress={int(pct)} WHERE id={lit(tid)};")
+        sql(f"UPDATE public.{Q['table']} SET transcode_step={lit(text)}, transcode_progress={int(pct)} WHERE {Q['key']}={lit(tid)};")
     except Exception:
         pass
 
@@ -79,7 +83,19 @@ def main():
                       ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
       RETURNING json_build_object('id',t.id,'video_url',t.video_url,'hls_url',t.hls_url);""")
     if not row:
-        return 3
+        try:
+            row = sql("""
+              UPDATE public.sales_video_transcodes t SET transcode_status='processing', transcode_started_at=now(), transcode_error=NULL, transcode_step='iniciando', transcode_progress=0
+               WHERE t.video_key = (SELECT video_key FROM public.sales_video_transcodes
+                              WHERE transcode_status='pending'
+                                 OR (transcode_status='processing' AND transcode_started_at < now()-interval '2 hours')
+                              ORDER BY updated_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+              RETURNING json_build_object('id',t.video_key,'video_url',t.source_url,'hls_url',t.hls_url);""")
+        except Exception:
+            row = ""  # migração 149 ainda não aplicada
+        if not row:
+            return 3
+        Q.update(table="sales_video_transcodes", key="video_key", src="source_url", prefix="site/hls")
     job = json.loads(row.splitlines()[0])
     tid, src = job["id"], job["video_url"]
     work = tempfile.mkdtemp(prefix="tut-hls-")
@@ -148,7 +164,7 @@ def main():
         with open(os.path.join(out, "master.m3u8"), "w") as f:
             f.write("\n".join(master) + "\n")
 
-        prefix = f"tutorials/hls/{tid}/{int(time.time())}"
+        prefix = f"{Q['prefix']}/{tid}/{int(time.time())}"
         files = sorted(os.listdir(out))
         for i, fn in enumerate(files):
             if i % 10 == 0:
@@ -157,8 +173,8 @@ def main():
             with open(os.path.join(out, fn), "rb") as f:
                 storage("POST", f"object/{BUCKET}/{prefix}/{urllib.parse.quote(fn)}", f.read(), ctype)
         hls_url = f"{public_base}{MARK}{BUCKET}/{prefix}/master.m3u8"
-        sql(f"""UPDATE public.sales_tutorials SET hls_url={lit(hls_url)}, transcode_status='ready',
-                transcoded_at=now(), transcode_error=NULL, transcode_step='pronto', transcode_progress=100 WHERE id={lit(tid)} AND video_url={lit(src)};""")
+        sql(f"""UPDATE public.{Q['table']} SET hls_url={lit(hls_url)}, transcode_status='ready',
+                transcoded_at=now(), transcode_error=NULL, transcode_step='pronto', transcode_progress=100 WHERE {Q['key']}={lit(tid)} AND {Q['src']}={lit(src)};""")
         print(f"[transcoder] {tid}: pronto ({len(files)} arquivos, {', '.join(f'{l[0]}p' for l in ladder)})")
         old = job.get("hls_url") or ""
         if MARK in old:
@@ -170,7 +186,7 @@ def main():
         msg = str(e)[:400]
         print(f"[transcoder] {tid}: ERRO {msg}")
         try:
-            sql(f"UPDATE public.sales_tutorials SET transcode_status='error', transcode_error={lit(msg)}, transcode_step='erro' WHERE id={lit(tid)};")
+            sql(f"UPDATE public.{Q['table']} SET transcode_status='error', transcode_error={lit(msg)}, transcode_step='erro' WHERE {Q['key']}={lit(tid)};")
         except Exception:
             pass
         return 1

@@ -1,3 +1,4 @@
+import { useSiteVideoHls, type SiteVideoKey } from "@/lib/siteVideos";
 import { useEffect, useState } from "react";
 import { ChevronDown, Film, HelpCircle, X } from "lucide-react";
 import SmoothVideo from "@/components/media/SmoothVideo";
@@ -17,12 +18,14 @@ type Props = {
   settings: OnboardingSettings | null;
 };
 
-function VideoFrame({ src, label }: { src: string | null; label: string }) {
+function VideoFrame({ src, label, videoKey }: { src: string | null; label: string; videoKey: SiteVideoKey }) {
+  const hls = useSiteVideoHls(videoKey, src);
   return (
     <div className="overflow-hidden rounded-xl border border-onboarding-border bg-onboarding-surface">
       {src ? (
         <SmoothVideo
           src={resolveMediaUrl(src)}
+          hlsSrc={hls}
           controls
           playsInline
           controlsList="nodownload"
@@ -67,7 +70,7 @@ export function OnboardingWelcome({ userId, userName, settings }: Props) {
           Assista ao vídeo principal e depois escolha um WhatsApp para acessar suas conversas.
         </p>
         <div className="mt-4">
-          <VideoFrame src={settings?.welcome_video_url || null} label="Vídeo principal de boas-vindas" />
+          <VideoFrame src={settings?.welcome_video_url || null} label="Vídeo principal de boas-vindas" videoKey="onboarding_welcome" />
         </div>
       </section>
 
@@ -88,7 +91,7 @@ export function OnboardingWelcome({ userId, userName, settings }: Props) {
 
         {helpOpen && (
           <div id="connection-help-content" className="space-y-4 border-t border-onboarding-border p-4 sm:p-5">
-            <VideoFrame src={settings?.connection_video_url || null} label="Vídeo explicando como conectar um número" />
+            <VideoFrame src={settings?.connection_video_url || null} label="Vídeo explicando como conectar um número" videoKey="onboarding_connection" />
             <p className="whitespace-pre-wrap text-sm leading-relaxed text-onboarding-muted">
               {settings?.connection_explanation || DEFAULT_CONNECTION_EXPLANATION}
             </p>

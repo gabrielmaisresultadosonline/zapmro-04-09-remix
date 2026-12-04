@@ -4,12 +4,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Logo } from '@/components/Logo';
-import { Lock, Mail, AlertCircle, User, Phone, BookOpen, ArrowLeft, Gift } from 'lucide-react';
+import { Lock, Mail, AlertCircle, User, Phone, ArrowLeft, Gift } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { Checkbox } from '@/components/ui/checkbox';
 import MetaApiTermsDialog from '@/components/MetaApiTermsDialog';
-import FirstTutorialVideo from '@/components/sales/FirstTutorialVideo';
 
 const LOGIN_TIMEOUT_MS = 60000;
 
@@ -57,7 +56,6 @@ const CRMLogin = () => {
    const [isRegistering, setIsRegistering] = useState(false);
    const [rememberMe, setRememberMe] = useState(true);
    const [termsOpen, setTermsOpen] = useState(false);
-   const [infoOpen, setInfoOpen] = useState(false);
    const [termsAccepted, setTermsAccepted] = useState(false);
    const location = useLocation();
    useEffect(() => {
@@ -286,18 +284,6 @@ const CRMLogin = () => {
 
           {isRegistering && (
             <>
-               <FirstTutorialVideo
-                 headline="Você precisa estar verificado"
-                 subline="Assista o vídeo 01 antes de cadastrar — ele explica a verificação obrigatória da Meta."
-               />
-               <button
-                 type="button"
-                 onClick={() => setInfoOpen(true)}
-                 className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-red-500 hover:from-amber-600 hover:via-orange-600 hover:to-red-600 text-white font-bold shadow-lg shadow-orange-200 transition-all active:scale-95"
-               >
-                 <BookOpen className="w-4 h-4" />
-                 Quer usar? Leia antes como funciona
-               </button>
               <div className="space-y-2">
                  <Label htmlFor="fullName" className="flex items-center gap-2 text-green-800 font-semibold text-xs uppercase tracking-wider">
                    <User className="w-3.5 h-3.5" />
@@ -416,11 +402,6 @@ const CRMLogin = () => {
         acceptLabel="Li, concordo e quero cadastrar"
       />
 
-      {/* Informational popup (read-only) */}
-      <MetaApiTermsDialog
-        open={infoOpen}
-        onOpenChange={setInfoOpen}
-      />
     </div>
   );
 };

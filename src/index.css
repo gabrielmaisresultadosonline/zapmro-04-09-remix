@@ -55,6 +55,9 @@
     --onboarding-connect: 214 89% 52%;
     --onboarding-warning: 32 95% 55%;
     --onboarding-warning-foreground: 32 100% 10%;
+    --onboarding-welcome-bg: 148 65% 93%;
+    --onboarding-numbers-bg: 207 75% 96%;
+    --onboarding-numbers-border: 207 45% 86%;
     --whatsapp-chat-bg: 37 32% 92%; /* #E5DDD5 */
     --whatsapp-bubble-out: 142 45% 85%; /* #DCF8C6 */
     --whatsapp-bubble-in: 0 0% 100%; /* #FFFFFF */
@@ -588,26 +591,31 @@
     position: relative;
     isolation: isolate;
     overflow: hidden;
-    background:
-      radial-gradient(60rem 30rem at 0% 0%, hsl(var(--onboarding-accent) / 0.18), transparent 60%),
-      radial-gradient(50rem 28rem at 100% 10%, hsl(var(--onboarding-accent-2) / 0.16), transparent 60%),
-      linear-gradient(180deg, hsl(0 0% 100%), hsl(var(--onboarding-row)) 55%, hsl(0 0% 100%));
+    background: hsl(var(--onboarding-numbers-bg));
   }
-  .onboarding-bg::before,
-  .onboarding-bg::after {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    width: 28rem;
-    height: 28rem;
-    border-radius: 9999px;
-    filter: blur(70px);
-    opacity: 0.35;
-    animation: onboarding-float 14s ease-in-out infinite;
-    pointer-events: none;
+  .onboarding-welcome-band {
+    background: linear-gradient(135deg, hsl(var(--onboarding-surface)), hsl(var(--onboarding-welcome-bg)));
+    border-bottom: 1px solid hsl(var(--onboarding-border));
   }
-  .onboarding-bg::before { top: -6rem; left: -6rem; background: hsl(var(--onboarding-accent)); }
-  .onboarding-bg::after { bottom: -8rem; right: -6rem; background: hsl(var(--onboarding-accent-2)); animation-delay: -7s; }
+  .onboarding-numbers-band {
+    background: linear-gradient(160deg, hsl(var(--onboarding-numbers-bg)), hsl(var(--onboarding-surface)));
+    border-top: 1px solid hsl(var(--onboarding-numbers-border));
+  }
+  .onboarding-video-frame:fullscreen {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+    background: hsl(var(--onboarding-foreground));
+  }
+  .onboarding-video-frame:fullscreen .onboarding-video {
+    height: 100dvh;
+    max-height: 100dvh;
+    background: hsl(var(--onboarding-foreground));
+  }
   .onboarding-card {
     background: hsl(var(--onboarding-surface) / 0.85);
     backdrop-filter: blur(12px);

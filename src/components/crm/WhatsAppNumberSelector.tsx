@@ -155,9 +155,11 @@ export function WhatsAppNumberSelector({
   return (
     <div className="onboarding-bg min-h-screen w-full">
       <OnboardingUpdateNotice settings={onboardingSettings} />
-      <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 lg:py-8">
+      <div className="onboarding-welcome-band w-full px-4 py-6 sm:px-6 lg:py-8">
         <OnboardingWelcome userId={userId} userName={userName} settings={onboardingSettings} />
-        <div className="mx-auto w-full max-w-xl onboarding-card rounded-3xl p-6 sm:p-8">
+      </div>
+      <div className="onboarding-numbers-band w-full px-4 py-8 sm:px-6">
+        <div className="mx-auto w-full max-w-xl">
         <div className="text-center mb-6">
           <div className="onboarding-icon-ring w-16 h-16 mx-auto mb-4 rounded-full flex items-center justify-center">
             <MessageSquare className="w-8 h-8 text-onboarding-surface" />

@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Diferenciar as áreas de boas-vindas e números por cor e oferecer vídeo pequeno, médio e tela cheia; conferido com vídeo de teste em desktop/celular (acesso real ao CRM depende da sessão externa).
+
 - [x] Criar a tela inicial responsiva de boas-vindas com nome, vídeo principal em todas as visitas e seleção/conexão de números.
 - [x] Adicionar cascata de conexão com vídeo e explicação, podendo fechar e manter fechada.
 - [x] Criar no AdminCentral a área Cadastro Inicial para vídeos, texto da explicação e tarja laranja ativável.

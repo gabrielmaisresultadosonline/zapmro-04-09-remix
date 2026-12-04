@@ -1,6 +1,6 @@
 import { useSiteVideoHls, type SiteVideoKey } from "@/lib/siteVideos";
 import { useEffect, useState } from "react";
-import { ChevronDown, Film, HelpCircle, Minimize2, Play, X } from "lucide-react";
+import { ChevronDown, Film, HelpCircle, Play, X } from "lucide-react";
 import SmoothVideo from "@/components/media/SmoothVideo";
 import { cn } from "@/lib/utils";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
@@ -18,11 +18,12 @@ type Props = {
 };
 
 /**
- * Larguras da coluna de boas-vindas. O vídeo começa pequeno e cresce ao
- * clique; a cascata de ajuda usa sempre a mesma largura, nunca maior.
+ * As duas áreas (vídeo de boas-vindas e ajuda de conexão) formam um acordeão:
+ * apenas uma fica aberta por vez, então a tela fica sempre curta e organizada.
+ * As duas usam a mesma largura para nenhuma passar da outra.
  */
-const COLUMN_COLLAPSED = "max-w-sm";
-const COLUMN_EXPANDED = "max-w-xl";
+const COLUMN = "max-w-xl";
+type OpenSection = "welcome" | "connection";
 
 function VideoFrame({ src, label, videoKey }: { src: string | null; label: string; videoKey: SiteVideoKey }) {
   const hls = useSiteVideoHls(videoKey, src);
@@ -50,28 +51,22 @@ function VideoFrame({ src, label, videoKey }: { src: string | null; label: strin
 }
 
 export function OnboardingWelcome({ userId, userName, settings }: Props) {
-  // A cascata sempre começa fechada; a pessoa abre quando precisar.
-  const [helpOpen, setHelpOpen] = useState(false);
-  // O vídeo de boas-vindas começa pequeno e cresce ao clique.
-  const [videoExpanded, setVideoExpanded] = useState(false);
+  // Só uma das duas áreas fica aberta; o boas-vindas começa aberto.
+  const [openSection, setOpenSection] = useState<OpenSection>("welcome");
 
   useEffect(() => {
-    setHelpOpen(false);
-  }, [userId]);
-
-  useEffect(() => {
-    setVideoExpanded(false);
+    setOpenSection("welcome");
   }, [userId]);
 
   const setConnectionHelp = (open: boolean) => {
-    setHelpOpen(open);
+    setOpenSection(open ? "connection" : "welcome");
     writeConnectionHelpClosed(window.localStorage, userId, !open);
   };
 
-  const columnWidth = videoExpanded ? COLUMN_EXPANDED : COLUMN_COLLAPSED;
+  const welcomeOpen = openSection === "welcome";
 
   return (
-    <div className="mx-auto mb-6 w-full max-w-4xl space-y-5">
+    <div className="mx-auto mb-6 w-full max-w-4xl space-y-4">
       <section className="text-center" aria-labelledby="onboarding-welcome-title">
         <p className="mb-3 inline-block rounded-full onboarding-btn-green px-3 py-1 text-xs font-bold uppercase tracking-[0.2em]">
           Entenda tudo!
@@ -82,49 +77,45 @@ export function OnboardingWelcome({ userId, userName, settings }: Props) {
         <p className="mx-auto mt-2 max-w-2xl text-sm leading-relaxed text-onboarding-muted">
           Assista ao vídeo principal e depois escolha um WhatsApp para acessar suas conversas.
         </p>
-        <div className={cn("mx-auto mt-4 w-full transition-[max-width] duration-300 ease-out", columnWidth)}>
-          <div className="relative">
-            <VideoFrame src={settings?.welcome_video_url || null} label="Vídeo principal de boas-vindas" videoKey="onboarding_welcome" />
-            {!videoExpanded && (
-              <button
-                type="button"
-                onClick={() => setVideoExpanded(true)}
-                aria-label="Ampliar o vídeo de boas-vindas"
-                className="group absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-2xl bg-onboarding-surface/45 backdrop-blur-[1px] transition hover:bg-onboarding-surface/25"
-              >
-                <span className="onboarding-btn-green flex h-11 w-11 items-center justify-center rounded-full text-onboarding-surface transition group-hover:scale-110">
-                  <Play className="h-5 w-5 translate-x-[1px] fill-current" aria-hidden="true" />
-                </span>
-                <span className="rounded-full bg-onboarding-surface/90 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-onboarding-foreground shadow-sm">
-                  Clique para ampliar
-                </span>
-              </button>
-            )}
-          </div>
-          {videoExpanded && (
+
+        <div className={cn("mx-auto mt-4 w-full", COLUMN)}>
+          {welcomeOpen ? (
+            <div id="welcome-video-content">
+              <VideoFrame src={settings?.welcome_video_url || null} label="Vídeo principal de boas-vindas" videoKey="onboarding_welcome" />
+            </div>
+          ) : (
             <button
               type="button"
-              onClick={() => setVideoExpanded(false)}
-              className="mx-auto mt-2 flex items-center gap-1.5 text-xs font-semibold text-onboarding-muted underline underline-offset-4 transition hover:text-onboarding-foreground"
+              onClick={() => setOpenSection("welcome")}
+              aria-controls="welcome-video-content"
+              aria-expanded={false}
+              className="onboarding-card group flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left text-onboarding-foreground transition hover:bg-onboarding-border/40"
             >
-              <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
-              Recolher o vídeo
+              <span className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+                <span
+                  aria-hidden="true"
+                  className="onboarding-btn-green inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-onboarding-surface transition group-hover:scale-110"
+                >
+                  <Play className="h-3.5 w-3.5 translate-x-[1px] fill-current" />
+                </span>
+                <span className="truncate">{welcomeGreeting(userName)}</span>
+              </span>
+              <span className="onboarding-btn-green shrink-0 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-onboarding-surface">
+                Clique para assistir
+              </span>
             </button>
           )}
         </div>
       </section>
 
       <section
-        className={cn(
-          "onboarding-card mx-auto w-full overflow-hidden rounded-2xl transition-[max-width] duration-300 ease-out",
-          columnWidth
-        )}
+        className={cn("onboarding-card mx-auto w-full overflow-hidden rounded-2xl", COLUMN)}
       >
         <button
           type="button"
-          aria-expanded={helpOpen}
+          aria-expanded={!welcomeOpen}
           aria-controls="connection-help-content"
-          onClick={() => setConnectionHelp(!helpOpen)}
+          onClick={() => setConnectionHelp(welcomeOpen)}
           className="group flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-onboarding-foreground transition hover:bg-onboarding-border/40 sm:px-5"
         >
           <span className="flex items-center gap-2 text-sm font-semibold">
@@ -142,10 +133,10 @@ export function OnboardingWelcome({ userId, userName, settings }: Props) {
               </span>
             </span>
           </span>
-          <ChevronDown className={cn("h-5 w-5 shrink-0 transition-transform", helpOpen && "rotate-180")} aria-hidden="true" />
+          <ChevronDown className={cn("h-5 w-5 shrink-0 transition-transform", !welcomeOpen && "rotate-180")} aria-hidden="true" />
         </button>
 
-        {helpOpen && (
+        {!welcomeOpen && (
           <div id="connection-help-content" className="space-y-4 border-t border-onboarding-border p-4 sm:p-5">
             <VideoFrame src={settings?.connection_video_url || null} label="Vídeo explicando como conectar um número" videoKey="onboarding_connection" />
             <p className="whitespace-pre-wrap text-sm leading-relaxed text-onboarding-muted">

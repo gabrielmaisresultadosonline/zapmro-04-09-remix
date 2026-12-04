@@ -146,6 +146,8 @@ services:
       PGRST_JWT_SECRET: ${JWT_SECRET}
       DATABASE_URL: postgres://supabase_storage_admin:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-postgres}?search_path=storage,public
       FILE_SIZE_LIMIT: ${STORAGE_FILE_SIZE_LIMIT:-524288000}
+      # Links assinados de envio duram 2h; o padrão de 60s quebrava vídeos grandes.
+      UPLOAD_SIGNED_URL_EXPIRATION_TIME: ${STORAGE_UPLOAD_SIGNED_URL_EXPIRATION_TIME:-7200}
       STORAGE_BACKEND: file
       FILE_STORAGE_BACKEND_PATH: /var/lib/storage
       TENANT_ID: zapmro

@@ -667,7 +667,12 @@ server {
         proxy_set_header Host \$host;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto \$scheme;
-        proxy_read_timeout 600s;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        # Envios grandes (vídeos) vão direto ao Storage, sem esperar o arquivo
+        # inteiro aqui: o link assinado de envio expira se o corpo for retido.
+        proxy_request_buffering off;
+        proxy_buffering off;
     }
 }
 EOF

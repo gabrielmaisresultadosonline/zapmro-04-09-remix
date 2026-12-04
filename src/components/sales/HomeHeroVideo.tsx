@@ -91,6 +91,8 @@ export default function HomeHeroVideo() {
     if (!video) return;
     setEngaged(true);
     video.loop = false;
+    // Primeiro play: sempre assistir desde o início, mesmo que o fundo já esteja rodando.
+    video.currentTime = 0;
     video.muted = false;
     setMuted(false);
     try {
@@ -127,7 +129,8 @@ export default function HomeHeroVideo() {
   };
 
   return (
-    <div className="relative mx-auto mb-10 aspect-video w-[86%] max-w-3xl sm:w-full overflow-hidden rounded-[1.5rem] border border-green-100 bg-slate-950 shadow-2xl shadow-green-900/10 md:rounded-[2rem]">
+    <div className="mx-auto mb-10 w-[86%] max-w-3xl sm:w-full">
+    <div className="relative aspect-video w-full overflow-hidden rounded-[1.5rem] border border-green-100 bg-slate-950 shadow-2xl shadow-green-900/10 md:rounded-[2rem]">
       <video
         ref={videoRef}
         src={videoUrl}
@@ -154,25 +157,26 @@ export default function HomeHeroVideo() {
         <button
           type="button"
           onClick={startWatching}
-          className="absolute inset-0 z-10 flex w-full flex-col items-center justify-center gap-3 bg-slate-950/35 px-4 text-white backdrop-blur-[1px] transition hover:bg-slate-950/25 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-green-400"
+          className="absolute inset-0 z-10 flex w-full items-center justify-center px-3 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-green-400"
           aria-label="Clique para assistir ao vídeo com som"
         >
-          <span className="flex h-12 w-12 items-center justify-center rounded-full border border-white/50 bg-white/15 shadow-xl backdrop-blur-md transition group-hover:scale-105 md:h-20 md:w-20">
-            <Play className="ml-1 h-6 w-6 fill-current md:h-10 md:w-10" />
+          <span className="flex items-center gap-2 rounded-full bg-[#25D366] px-4 py-2 text-sm font-black tracking-[0.08em] text-white shadow-lg shadow-green-900/40 transition hover:scale-105 sm:gap-3 sm:px-7 sm:py-3 sm:text-lg md:text-xl">
+            <Play className="h-4 w-4 shrink-0 fill-current sm:h-6 sm:w-6" />
+            CLIQUE PARA ASSISTIR
           </span>
-          <span className="rounded-full bg-[#25D366] px-5 py-2 text-sm font-black tracking-[0.12em] text-white shadow-lg shadow-green-900/30 sm:px-7 sm:text-lg md:text-xl">CLIQUE PARA ASSISTIR</span>
         </button>
       )}
+    </div>
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-end bg-gradient-to-t from-slate-950/75 to-transparent p-3 pt-10 md:p-4 md:pt-12">
-        <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-white/15 bg-slate-950/55 p-1.5 text-white shadow-lg backdrop-blur-md">
-          <button type="button" onClick={togglePlay} className="rounded-full p-2 transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-400" aria-label={playing ? "Pausar vídeo" : "Reproduzir vídeo"}>
+      <div className="mt-3 flex justify-center">
+        <div className="flex items-center gap-2 rounded-full border border-green-100 bg-white p-1.5 text-slate-800 shadow-md">
+          <button type="button" onClick={togglePlay} className="rounded-full p-2 transition hover:bg-green-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-400" aria-label={playing ? "Pausar vídeo" : "Reproduzir vídeo"}>
             {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
           </button>
-          <button type="button" onClick={toggleMute} className="rounded-full p-2 transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-400" aria-label={muted ? "Ativar som" : "Silenciar vídeo"}>
+          <button type="button" onClick={toggleMute} className="rounded-full p-2 transition hover:bg-green-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-400" aria-label={muted ? "Ativar som" : "Silenciar vídeo"}>
             {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </button>
-          <button type="button" onClick={restart} className="rounded-full p-2 transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-400" aria-label="Reiniciar vídeo">
+          <button type="button" onClick={restart} className="rounded-full p-2 transition hover:bg-green-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-400" aria-label="Reiniciar vídeo">
             <RotateCcw className="h-4 w-4" />
           </button>
         </div>

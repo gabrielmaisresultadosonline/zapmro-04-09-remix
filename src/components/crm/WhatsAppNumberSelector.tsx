@@ -153,17 +153,17 @@ export function WhatsAppNumberSelector({
 
 
   return (
-    <div className="min-h-screen w-full bg-gradient-to-br from-[#0c1317] via-[#111b21] to-[#0c1317]">
+    <div className="onboarding-bg min-h-screen w-full">
       <OnboardingUpdateNotice settings={onboardingSettings} />
       <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 lg:py-8">
         <OnboardingWelcome userId={userId} userName={userName} settings={onboardingSettings} />
-        <div className="mx-auto w-full max-w-xl bg-[#202c33] rounded-2xl shadow-2xl border border-white/5 p-6 sm:p-8">
+        <div className="mx-auto w-full max-w-xl onboarding-card rounded-3xl p-6 sm:p-8">
         <div className="text-center mb-6">
-          <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-[#00a884]/10 flex items-center justify-center">
-            <MessageSquare className="w-8 h-8 text-[#00a884]" />
+          <div className="onboarding-icon-ring w-16 h-16 mx-auto mb-4 rounded-full flex items-center justify-center">
+            <MessageSquare className="w-8 h-8 text-onboarding-surface" />
           </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-white">Qual WhatsApp você quer abrir?</h1>
-          <p className="text-white/50 text-sm mt-2">
+          <h1 className="text-xl sm:text-2xl font-extrabold text-onboarding-foreground">Qual <span className="onboarding-gradient-text">WhatsApp</span> você quer abrir?</h1>
+          <p className="text-onboarding-muted text-sm mt-2">
             {maxNumbers > 1
               ? `Seu plano tem ${maxNumbers} números liberados. Escolha um para entrar nas conversas.`
               : "Seu cadastro tem 1 número liberado. Escolha-o para entrar nas conversas."}
@@ -172,27 +172,27 @@ export function WhatsAppNumberSelector({
 
         {loading ? (
           <div className="py-10 flex justify-center">
-            <Loader2 className="w-6 h-6 text-[#00a884] animate-spin" />
+            <Loader2 className="w-6 h-6 text-onboarding-accent animate-spin" />
           </div>
         ) : (
           <div className="space-y-3">
             {loadError && (
               <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-center">
-                <p className="text-amber-200 text-sm">
+                <p className="text-amber-700 text-sm">
                   O servidor está demorando para responder.{" "}
                   {numbers.length > 0 ? "Mostrando os últimos números salvos." : "Seus números não foram apagados."}
                 </p>
                 <button
                   type="button"
                   onClick={() => void load()}
-                  className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-[#00a884] hover:underline"
+                  className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-onboarding-accent hover:underline"
                 >
                   <RefreshCw className="w-4 h-4" /> Tentar novamente
                 </button>
               </div>
             )}
             {numbers.length === 0 && !loadError && (
-              <p className="text-center text-white/40 text-sm py-6">
+              <p className="text-center text-onboarding-muted text-sm py-6">
                 Nenhum WhatsApp conectado ainda. Conecte o primeiro abaixo.
               </p>
             )}
@@ -200,21 +200,21 @@ export function WhatsAppNumberSelector({
             {numbers.map((record) => (
               <div
                 key={record.id}
-                className="rounded-xl border border-white/10 bg-[#111b21] p-4 flex flex-wrap sm:flex-nowrap items-center gap-3"
+                className="onboarding-row rounded-2xl p-4 flex flex-wrap sm:flex-nowrap items-center gap-3"
               >
-                <div className="w-10 h-10 rounded-full bg-[#00a884]/15 flex items-center justify-center shrink-0">
-                  <MessageSquare className="w-5 h-5 text-[#00a884]" />
+                <div className="onboarding-btn-green w-10 h-10 rounded-full flex items-center justify-center shrink-0">
+                  <MessageSquare className="w-5 h-5" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-white font-semibold text-sm truncate">
+                  <p className="text-onboarding-foreground font-semibold text-sm truncate">
                     {describeNumber(record)}
                   </p>
-                  <p className="text-white/40 text-xs truncate">
+                  <p className="text-onboarding-muted text-xs truncate">
                     {record.label || record.meta_verified_name || "WhatsApp Business"}
                     {record.access_pin ? " • protegido por senha" : ""}
                   </p>
                   {!isNumberConnected(record) && (
-                    <p className="mt-1 text-xs font-semibold text-amber-400">Desconectado • conteúdos preservados</p>
+                    <p className="mt-1 text-xs font-semibold text-amber-600">Desconectado • conteúdos preservados</p>
                   )}
                 </div>
                 <div className="flex w-full items-center justify-end gap-2 sm:w-auto sm:shrink-0">
@@ -223,7 +223,7 @@ export function WhatsAppNumberSelector({
                     title="Copiar fluxos e templates"
                     aria-label={`Copiar conteúdos de ${describeNumber(record)}`}
                     onClick={() => setCopySource(record)}
-                    className="p-2 rounded-lg text-white/50 hover:text-white hover:bg-white/10 transition"
+                    className="p-2 rounded-lg text-onboarding-muted hover:text-onboarding-foreground hover:bg-onboarding-border/60 transition"
                   >
                     <Copy className="w-4 h-4" />
                   </button>
@@ -234,7 +234,7 @@ export function WhatsAppNumberSelector({
                       setNewPinTarget(record);
                       setNewPinValue(record.access_pin || "");
                     }}
-                    className="p-2 rounded-lg text-white/50 hover:text-white hover:bg-white/10 transition"
+                    className="p-2 rounded-lg text-onboarding-muted hover:text-onboarding-foreground hover:bg-onboarding-border/60 transition"
                   >
                     <Lock className="w-4 h-4" />
                   </button>
@@ -243,7 +243,7 @@ export function WhatsAppNumberSelector({
                       type="button"
                       onClick={() => handleOpen(record)}
                       disabled={busyId === record.id}
-                      className="h-9 px-4 rounded-lg bg-[#00a884] hover:bg-[#02916f] text-white text-sm font-semibold flex items-center gap-2 transition disabled:opacity-60"
+                      className="h-9 px-4 rounded-lg onboarding-btn-green text-sm font-semibold flex items-center gap-2 transition disabled:opacity-60"
                     >
                       {busyId === record.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
                       Abrir
@@ -256,7 +256,7 @@ export function WhatsAppNumberSelector({
                         aria-label={`Abrir ${describeNumber(record)} em modo leitura`}
                         onClick={() => handleOpen(record)}
                         disabled={busyId === record.id}
-                        className="h-9 px-3 rounded-lg bg-white/10 hover:bg-white/15 text-white text-sm font-semibold flex items-center gap-2 transition disabled:opacity-60"
+                        className="h-9 px-3 rounded-lg bg-onboarding-border/60 hover:bg-onboarding-border text-onboarding-foreground text-sm font-semibold flex items-center gap-2 transition disabled:opacity-60"
                       >
                         {busyId === record.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Eye className="w-4 h-4" />}
                         Ver
@@ -266,7 +266,7 @@ export function WhatsAppNumberSelector({
                         title="Reconectar mantendo conversas, contatos e fluxos"
                         aria-label={`Reconectar ${describeNumber(record)}`}
                         onClick={() => setReconnectConfirm(record)}
-                        className="h-9 px-3 rounded-lg bg-[#1877F2] hover:bg-[#1465c8] text-white text-sm font-semibold flex items-center gap-2 transition"
+                        className="h-9 px-3 rounded-lg onboarding-btn-connect text-sm font-semibold flex items-center gap-2 transition"
                       >
                         <RefreshCw className="w-4 h-4" />
                         Reconectar
@@ -276,7 +276,7 @@ export function WhatsAppNumberSelector({
                         title="Excluir definitivamente"
                         aria-label={`Excluir definitivamente ${describeNumber(record)}`}
                         onClick={() => setDeleteTarget(record)}
-                        className="p-2 rounded-lg text-red-400 hover:text-red-300 hover:bg-red-500/10 transition"
+                        className="p-2 rounded-lg text-red-500 hover:text-red-600 hover:bg-red-500/10 transition"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -296,10 +296,10 @@ export function WhatsAppNumberSelector({
                 setShowLimit(true);
               }}
               className={cn(
-                "w-full h-12 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition",
+                "w-full h-12 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 transition",
                 canConnectMore
-                  ? "bg-[#1877F2] hover:bg-[#1465c8] text-white"
-                  : "bg-white/5 text-white/40 hover:bg-white/10"
+                  ? "onboarding-btn-connect"
+                  : "bg-onboarding-border/50 text-onboarding-muted hover:bg-onboarding-border"
               )}
             >
               {canConnectMore ? <Plus className="w-4 h-4" /> : <Lock className="w-4 h-4" />}

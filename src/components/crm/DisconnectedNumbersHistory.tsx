@@ -92,25 +92,25 @@ export function DisconnectedNumbersHistory({ userId, numbers }: DisconnectedNumb
   };
 
   return (
-    <div className="mt-6 border-t border-white/10 pt-5">
+    <div className="mt-6 border-t border-onboarding-border pt-5">
       <div className="flex items-center gap-2 mb-3">
-        <History className="w-4 h-4 text-white/50" />
-        <h2 className="text-white/80 text-sm font-semibold">Histórico de números desconectados</h2>
+        <History className="w-4 h-4 text-onboarding-muted" />
+        <h2 className="text-onboarding-foreground text-sm font-semibold">Histórico de números desconectados</h2>
       </div>
 
       {loading ? (
         <div className="py-4 flex justify-center">
-          <Loader2 className="w-5 h-5 text-[#00a884] animate-spin" />
+          <Loader2 className="w-5 h-5 text-onboarding-accent animate-spin" />
         </div>
       ) : (
         <div className="space-y-2">
           {sources.map((record) => {
             const count = flowsOf(record.id).length;
             return (
-              <div key={record.id} className="rounded-xl border border-white/5 bg-[#111b21]/60 p-3 flex items-center gap-3">
+              <div key={record.id} className="rounded-xl onboarding-row p-3 flex items-center gap-3">
                 <div className="flex-1 min-w-0">
-                  <p className="text-white/80 text-sm font-medium truncate">{record.label}</p>
-                  <p className="text-white/40 text-xs">
+                  <p className="text-onboarding-foreground text-sm font-medium truncate">{record.label}</p>
+                  <p className="text-onboarding-muted text-xs">
                     {record.removed ? "Removido" : "Desconectado"} • {count} fluxo(s) salvo(s)
                   </p>
                 </div>
@@ -119,7 +119,7 @@ export function DisconnectedNumbersHistory({ userId, numbers }: DisconnectedNumb
                   disabled={count === 0 || connected.length === 0}
                   onClick={() => openTransfer(record)}
                   title={connected.length === 0 ? "Conecte um número para receber os fluxos" : undefined}
-                  className="h-9 px-3 rounded-lg bg-white/10 hover:bg-white/15 text-white text-xs font-semibold flex items-center gap-2 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="h-9 px-3 rounded-lg bg-onboarding-border/60 hover:bg-onboarding-border text-onboarding-foreground text-xs font-semibold flex items-center gap-2 transition disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                    <Copy className="w-4 h-4" />
                    Copiar fluxos

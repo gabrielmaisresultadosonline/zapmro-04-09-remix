@@ -45,11 +45,14 @@
     --mro-green: 164 100% 26%;
     --mro-green-light: 142 76% 36%;
     --mro-green-dark: 164 100% 20%;
-    --onboarding-surface: 204 22% 16%;
-    --onboarding-foreground: 0 0% 100%;
-    --onboarding-muted: 200 10% 70%;
-    --onboarding-border: 198 16% 30%;
-    --onboarding-accent: 161 100% 38%;
+    --onboarding-surface: 0 0% 100%;
+    --onboarding-foreground: 164 45% 12%;
+    --onboarding-muted: 164 12% 38%;
+    --onboarding-border: 150 45% 86%;
+    --onboarding-accent: 150 88% 38%;
+    --onboarding-accent-2: 170 95% 36%;
+    --onboarding-row: 145 60% 97%;
+    --onboarding-connect: 214 89% 52%;
     --onboarding-warning: 32 95% 55%;
     --onboarding-warning-foreground: 32 100% 10%;
     --whatsapp-chat-bg: 37 32% 92%; /* #E5DDD5 */
@@ -577,4 +580,89 @@
     --sidebar-border: 164 100% 25%;
     --sidebar-ring: 142 76% 36%;
   color-scheme: light;
+}
+
+/* Tela inicial do CRM (boas-vindas e números): fundo branco com verde vivo. */
+@layer components {
+  .onboarding-bg {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background:
+      radial-gradient(60rem 30rem at 0% 0%, hsl(var(--onboarding-accent) / 0.18), transparent 60%),
+      radial-gradient(50rem 28rem at 100% 10%, hsl(var(--onboarding-accent-2) / 0.16), transparent 60%),
+      linear-gradient(180deg, hsl(0 0% 100%), hsl(var(--onboarding-row)) 55%, hsl(0 0% 100%));
+  }
+  .onboarding-bg::before,
+  .onboarding-bg::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    width: 28rem;
+    height: 28rem;
+    border-radius: 9999px;
+    filter: blur(70px);
+    opacity: 0.35;
+    animation: onboarding-float 14s ease-in-out infinite;
+    pointer-events: none;
+  }
+  .onboarding-bg::before { top: -6rem; left: -6rem; background: hsl(var(--onboarding-accent)); }
+  .onboarding-bg::after { bottom: -8rem; right: -6rem; background: hsl(var(--onboarding-accent-2)); animation-delay: -7s; }
+  .onboarding-card {
+    background: hsl(var(--onboarding-surface) / 0.85);
+    backdrop-filter: blur(12px);
+    border: 1px solid hsl(var(--onboarding-border));
+    box-shadow: 0 20px 50px -20px hsl(var(--onboarding-accent) / 0.35), 0 2px 6px hsl(var(--onboarding-foreground) / 0.05);
+    animation: onboarding-rise 0.6s ease-out both;
+  }
+  .onboarding-gradient-text {
+    background: linear-gradient(90deg, hsl(var(--onboarding-accent)), hsl(var(--onboarding-accent-2)));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .onboarding-row {
+    background: hsl(var(--onboarding-row));
+    border: 1px solid hsl(var(--onboarding-border));
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+  .onboarding-row:hover {
+    transform: translateY(-2px);
+    border-color: hsl(var(--onboarding-accent) / 0.6);
+    box-shadow: 0 10px 24px -12px hsl(var(--onboarding-accent) / 0.55);
+  }
+  .onboarding-btn-green {
+    color: hsl(0 0% 100%);
+    background: linear-gradient(135deg, hsl(var(--onboarding-accent)), hsl(var(--onboarding-accent-2)));
+    box-shadow: 0 6px 16px -6px hsl(var(--onboarding-accent) / 0.7);
+  }
+  .onboarding-btn-green:hover { filter: brightness(1.06); }
+  .onboarding-btn-connect {
+    position: relative;
+    overflow: hidden;
+    color: hsl(0 0% 100%);
+    background: linear-gradient(135deg, hsl(var(--onboarding-connect)), hsl(200 95% 48%));
+    box-shadow: 0 10px 24px -10px hsl(var(--onboarding-connect) / 0.8);
+  }
+  .onboarding-btn-connect::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 30%, hsl(0 0% 100% / 0.35) 50%, transparent 70%);
+    transform: translateX(-100%);
+    animation: onboarding-shine 3.2s ease-in-out infinite;
+  }
+  .onboarding-btn-connect:hover { filter: brightness(1.06); }
+  .onboarding-icon-ring {
+    background: linear-gradient(135deg, hsl(var(--onboarding-accent)), hsl(var(--onboarding-accent-2)));
+    box-shadow: 0 0 0 0 hsl(var(--onboarding-accent) / 0.5);
+    animation: onboarding-pulse 2.6s ease-out infinite;
+  }
+}
+@keyframes onboarding-float { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(3rem,2rem) scale(1.1); } }
+@keyframes onboarding-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes onboarding-shine { 0%,60% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+@keyframes onboarding-pulse { 0% { box-shadow: 0 0 0 0 hsl(var(--onboarding-accent) / 0.45); } 80%,100% { box-shadow: 0 0 0 14px hsl(var(--onboarding-accent) / 0); } }
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-bg::before, .onboarding-bg::after, .onboarding-card, .onboarding-btn-connect::after, .onboarding-icon-ring { animation: none; }
 }

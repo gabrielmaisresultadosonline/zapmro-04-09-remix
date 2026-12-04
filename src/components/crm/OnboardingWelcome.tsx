@@ -20,7 +20,7 @@ type Props = {
 function VideoFrame({ src, label, videoKey }: { src: string | null; label: string; videoKey: SiteVideoKey }) {
   const hls = useSiteVideoHls(videoKey, src);
   return (
-    <div className="overflow-hidden rounded-xl border border-onboarding-border bg-onboarding-surface">
+    <div className="onboarding-card overflow-hidden rounded-2xl">
       {src ? (
         <SmoothVideo
           src={resolveMediaUrl(src)}
@@ -58,10 +58,10 @@ export function OnboardingWelcome({ userId, userName, settings }: Props) {
   return (
     <div className="mx-auto mb-6 w-full max-w-4xl space-y-5">
       <section className="text-center" aria-labelledby="onboarding-welcome-title">
-        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-onboarding-accent">
+        <p className="mb-3 inline-block rounded-full onboarding-btn-green px-3 py-1 text-xs font-bold uppercase tracking-[0.2em]">
           Entenda tudo!
         </p>
-        <h1 id="onboarding-welcome-title" className="text-2xl font-bold text-onboarding-foreground sm:text-3xl">
+        <h1 id="onboarding-welcome-title" className="text-2xl font-extrabold tracking-tight text-onboarding-foreground sm:text-4xl">
           {welcomeGreeting(userName)}
         </h1>
         <p className="mx-auto mt-2 max-w-2xl text-sm leading-relaxed text-onboarding-muted">
@@ -72,7 +72,7 @@ export function OnboardingWelcome({ userId, userName, settings }: Props) {
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-onboarding-border bg-onboarding-surface">
+      <section className="onboarding-card overflow-hidden rounded-2xl">
         <button
           type="button"
           aria-expanded={helpOpen}

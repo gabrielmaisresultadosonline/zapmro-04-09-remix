@@ -54,6 +54,16 @@ export default function OnboardingAdminPanel({ creds }: { creds: AdminCreds | nu
   }, [creds]);
 
   useEffect(() => { void loadTranscodes(); }, [loadTranscodes]);
+  const restartTranscode = async (videoKey: string) => {
+    if (!creds) return;
+    try {
+      await adminCall("site_video_transcode_restart", creds, { video_key: videoKey });
+      toast.success("Transcodificação enviada para a fila do servidor.");
+      await loadTranscodes();
+    } catch (error) {
+      toast.error(adminErrorMessage(error, "Não foi possível iniciar a transcodificação"));
+    }
+  };
   useEffect(() => {
     if (!transcodes.some((t) => t.video_key !== "home" && ["pending", "processing"].includes(t.transcode_status))) return;
     const timer = window.setInterval(() => void loadTranscodes(), 4000);
@@ -219,6 +229,11 @@ export default function OnboardingAdminPanel({ creds }: { creds: AdminCreds | nu
             <div className="space-y-1">
               {transcode.transcode_status !== "ready" && transcode.transcode_status !== "error" && <Progress value={transcode.transcode_progress} aria-label="Progresso da transcodificação" />}
               <p className="text-xs text-muted-foreground">{transcodeLabel(transcode)}{transcode.transcode_status === "processing" ? ` · ${transcode.transcode_progress}%` : ""}</p>
+              {transcode.transcode_status !== "processing" && (
+                <Button variant="outline" size="sm" onClick={() => void restartTranscode(transcode.video_key)}>
+                  {transcode.transcode_status === "ready" ? "Transcodificar novamente" : "Iniciar transcodificação"}
+                </Button>
+              )}
             </div>
           )}
         </div>

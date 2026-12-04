@@ -154,6 +154,18 @@ serve(async (req) => {
       return json({ success: true, video });
     }
 
+    if (action === "site_video_transcode_restart") {
+      const key = String(body?.video_key || "");
+      if (!["home", "onboarding_welcome", "onboarding_connection", "onboarding_cloud_api"].includes(key)) {
+        return json({ success: false, error: "Vídeo inválido" }, 400);
+      }
+      const { error } = await supabase.from("sales_video_transcodes")
+        .update({ transcode_status: "pending", transcode_error: null, transcode_step: null, transcode_progress: 0, transcode_started_at: null, updated_at: new Date().toISOString() })
+        .eq("video_key", key);
+      if (error) return json({ success: false, error: error.message }, 500);
+      return json({ success: true });
+    }
+
     if (action === "site_video_transcodes") {
       const { data, error } = await supabase.from("sales_video_transcodes")
         .select("video_key, hls_url, transcode_status, transcode_step, transcode_progress, transcode_error, updated_at");

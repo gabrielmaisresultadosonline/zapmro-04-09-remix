@@ -10,7 +10,7 @@ export function useOnboardingSettings() {
     (async () => {
       const { data, error } = await (supabase as any)
         .from("sales_onboarding_settings")
-        .select("welcome_video_url, welcome_file_name, welcome_file_size, welcome_updated_at, connection_video_url, connection_file_name, connection_file_size, connection_updated_at, connection_explanation, banner_enabled, banner_text")
+        .select("welcome_video_url, welcome_file_name, welcome_file_size, welcome_updated_at, connection_video_url, connection_file_name, connection_file_size, connection_updated_at, cloud_api_video_url, cloud_api_file_name, cloud_api_file_size, cloud_api_updated_at, connection_explanation, banner_enabled, banner_text")
         .eq("id", "onboarding")
         .maybeSingle();
       if (!active) return;

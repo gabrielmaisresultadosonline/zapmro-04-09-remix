@@ -616,6 +616,19 @@
     max-height: 100dvh;
     background: hsl(var(--onboarding-foreground));
   }
+  .onboarding-panel {
+    border: 1px solid hsl(var(--onboarding-border));
+    border-radius: 0.9rem;
+    padding: 1rem;
+    box-shadow: 0 18px 40px -28px hsl(var(--onboarding-accent) / 0.55), 0 2px 6px hsl(var(--onboarding-foreground) / 0.04);
+    animation: onboarding-rise 0.6s ease-out both;
+  }
+  .onboarding-panel-welcome {
+    background: linear-gradient(160deg, hsl(var(--onboarding-surface)), hsl(var(--onboarding-welcome-bg)));
+  }
+  .onboarding-panel-help {
+    background: hsl(var(--onboarding-surface));
+  }
   .onboarding-card {
     background: hsl(var(--onboarding-surface) / 0.85);
     backdrop-filter: blur(12px);
@@ -672,5 +685,5 @@
 @keyframes onboarding-shine { 0%,60% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
 @keyframes onboarding-pulse { 0% { box-shadow: 0 0 0 0 hsl(var(--onboarding-accent) / 0.45); } 80%,100% { box-shadow: 0 0 0 14px hsl(var(--onboarding-accent) / 0); } }
 @media (prefers-reduced-motion: reduce) {
-  .onboarding-bg::before, .onboarding-bg::after, .onboarding-card, .onboarding-btn-connect::after, .onboarding-icon-ring { animation: none; }
+  .onboarding-bg::before, .onboarding-bg::after, .onboarding-card, .onboarding-panel, .onboarding-btn-connect::after, .onboarding-icon-ring { animation: none; }
 }

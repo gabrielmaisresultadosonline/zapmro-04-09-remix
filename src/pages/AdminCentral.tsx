@@ -1449,7 +1449,7 @@ export default function AdminCentral() {
           </TabsContent>
 
           <TabsContent value="tutorials" className="mt-4">
-            <TutorialsAdminPanel />
+            <TutorialsAdminPanel creds={creds} />
           </TabsContent>
 
           <TabsContent value="homepage-video" className="mt-4">

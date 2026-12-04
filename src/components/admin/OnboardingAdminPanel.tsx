@@ -1,0 +1,263 @@
+import { useCallback, useEffect, useState } from "react";
+import { Film, Loader2, Megaphone, RefreshCw, Save, Upload } from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { adminCall, adminErrorMessage, adminRead, isUnconfirmed, type AdminCreds } from "@/lib/adminCentralApi";
+import { DEFAULT_CONNECTION_EXPLANATION, DEFAULT_ONBOARDING_BANNER_TEXT, type OnboardingSettings } from "@/lib/onboarding";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+
+const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
+type VideoSlot = "welcome" | "connection";
+type SelectedFiles = Record<VideoSlot, File | null>;
+
+const emptySettings: OnboardingSettings = {
+  welcome_video_url: null,
+  welcome_file_name: null,
+  welcome_file_size: null,
+  welcome_updated_at: null,
+  connection_video_url: null,
+  connection_file_name: null,
+  connection_file_size: null,
+  connection_updated_at: null,
+  connection_explanation: DEFAULT_CONNECTION_EXPLANATION,
+  banner_enabled: false,
+  banner_text: DEFAULT_ONBOARDING_BANNER_TEXT,
+};
+
+function formatBytes(value: number | null): string {
+  if (!value) return "";
+  return `${(value / (1024 * 1024)).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB`;
+}
+
+export default function OnboardingAdminPanel({ creds }: { creds: AdminCreds | null }) {
+  const [settings, setSettings] = useState<OnboardingSettings>(emptySettings);
+  const [files, setFiles] = useState<SelectedFiles>({ welcome: null, connection: null });
+  const [fileKeys, setFileKeys] = useState<Record<VideoSlot, number>>({ welcome: 0, connection: 0 });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [uploadingSlot, setUploadingSlot] = useState<VideoSlot | null>(null);
+
+  const load = useCallback(async () => {
+    if (!creds) return;
+    setLoading(true);
+    try {
+      const data = await adminRead<{ settings?: OnboardingSettings | null }>("onboarding_get", creds);
+      setSettings({ ...emptySettings, ...(data.settings || {}) });
+    } catch (error) {
+      toast.error(adminErrorMessage(error, "Não foi possível carregar o cadastro inicial"));
+    } finally {
+      setLoading(false);
+    }
+  }, [creds]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const chooseFile = (slot: VideoSlot, selected: File | null) => {
+    if (!selected) {
+      setFiles((current) => ({ ...current, [slot]: null }));
+      return;
+    }
+    if (!(selected.type === "video/mp4" || selected.name.toLowerCase().endsWith(".mp4"))) {
+      toast.error("Escolha um arquivo MP4.");
+      return;
+    }
+    if (selected.size <= 0 || selected.size > MAX_VIDEO_BYTES) {
+      toast.error("O vídeo MP4 deve ter no máximo 500 MB.");
+      return;
+    }
+    setFiles((current) => ({ ...current, [slot]: selected }));
+  };
+
+  const saveSettings = async () => {
+    if (!creds || saving) return;
+    if (!settings.connection_explanation.trim()) {
+      toast.error("Escreva a explicação da conexão.");
+      return;
+    }
+    if (settings.banner_enabled && !settings.banner_text.trim()) {
+      toast.error("Escreva o texto da tarja ou desative sua exibição.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const saved = await adminCall<{ settings?: OnboardingSettings }>("onboarding_save", creds, {
+        connectionExplanation: settings.connection_explanation.trim(),
+        bannerEnabled: settings.banner_enabled,
+        bannerText: settings.banner_text.trim(),
+      });
+      setSettings({ ...emptySettings, ...(saved.settings || {}) });
+      toast.success("Textos e tarja do cadastro inicial salvos.");
+    } catch (error) {
+      if (isUnconfirmed(error)) {
+        toast.error("A confirmação demorou. Atualize o painel antes de salvar novamente.");
+        await load();
+      } else {
+        toast.error(adminErrorMessage(error, "Não foi possível salvar o cadastro inicial"));
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const upload = async (slot: VideoSlot) => {
+    const file = files[slot];
+    if (!creds || !file || uploadingSlot) return;
+    setUploadingSlot(slot);
+    try {
+      const prepared = await adminCall<{ path: string; token: string }>("onboarding_video_prepare_upload", creds, {
+        slot,
+        fileName: file.name,
+        fileSize: file.size,
+        fileType: file.type || "video/mp4",
+      });
+      const { error: uploadError } = await supabase.storage
+        .from("assets")
+        .uploadToSignedUrl(prepared.path, prepared.token, file, { contentType: "video/mp4" });
+      if (uploadError) throw new Error(uploadError.message);
+
+      const saved = await adminCall<{ settings?: OnboardingSettings }>("onboarding_video_save", creds, {
+        slot,
+        path: prepared.path,
+        fileName: file.name,
+        fileSize: file.size,
+      });
+      setSettings({ ...emptySettings, ...(saved.settings || {}) });
+      setFiles((current) => ({ ...current, [slot]: null }));
+      setFileKeys((current) => ({ ...current, [slot]: current[slot] + 1 }));
+      toast.success(slot === "welcome" ? "Vídeo de boas-vindas publicado." : "Vídeo de conexão publicado.");
+    } catch (error) {
+      if (isUnconfirmed(error)) {
+        toast.error("A confirmação demorou. Atualize o painel antes de tentar de novo para não repetir o envio.");
+        await load();
+      } else {
+        toast.error(adminErrorMessage(error, "Não foi possível enviar o vídeo"));
+      }
+    } finally {
+      setUploadingSlot(null);
+    }
+  };
+
+  const videoCard = (slot: VideoSlot) => {
+    const isWelcome = slot === "welcome";
+    const url = isWelcome ? settings.welcome_video_url : settings.connection_video_url;
+    const fileName = isWelcome ? settings.welcome_file_name : settings.connection_file_name;
+    const fileSize = isWelcome ? settings.welcome_file_size : settings.connection_file_size;
+    const updatedAt = isWelcome ? settings.welcome_updated_at : settings.connection_updated_at;
+    const busy = uploadingSlot === slot;
+
+    return (
+      <Card className="border-border bg-card p-4 sm:p-5">
+        <div className="mb-4 flex items-start gap-3">
+          <div className="rounded-lg bg-primary/10 p-2 text-primary"><Film className="h-5 w-5" /></div>
+          <div>
+            <h3 className="font-bold text-card-foreground">{isWelcome ? "Vídeo principal de boas-vindas" : "Vídeo da cascata de conexão"}</h3>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              {isWelcome ? "Fica acima da lista de números, logo depois da saudação com o nome." : "Aparece ao abrir “Precisa conectar um número?”, junto da explicação escrita."}
+            </p>
+          </div>
+        </div>
+
+        <div className="overflow-hidden rounded-lg border border-border bg-muted">
+          {url ? (
+            <video key={url} src={url} controls playsInline preload="metadata" className="aspect-video h-auto w-full object-contain" aria-label={`Prévia: ${isWelcome ? "boas-vindas" : "conexão"}`} />
+          ) : (
+            <div className="flex aspect-video items-center justify-center px-4 text-center text-sm text-muted-foreground">Nenhum MP4 publicado neste espaço.</div>
+          )}
+        </div>
+        {fileName && (
+          <p className="mt-2 break-words text-[11px] text-muted-foreground">
+            {fileName} {fileSize ? `· ${formatBytes(fileSize)}` : ""} {updatedAt ? `· ${new Date(updatedAt).toLocaleString("pt-BR")}` : ""}
+          </p>
+        )}
+
+        <div className="mt-4 space-y-2">
+          <Label htmlFor={`onboarding-${slot}-video`}>Substituir por MP4 (até 500 MB)</Label>
+          <Input
+            key={fileKeys[slot]}
+            id={`onboarding-${slot}-video`}
+            type="file"
+            accept="video/mp4,.mp4"
+            disabled={Boolean(uploadingSlot)}
+            onChange={(event) => chooseFile(slot, event.target.files?.[0] || null)}
+          />
+          {files[slot] && <p className="text-xs text-muted-foreground">Selecionado: <strong>{files[slot]?.name}</strong> · {formatBytes(files[slot]?.size || 0)}</p>}
+          <Button onClick={() => void upload(slot)} disabled={!files[slot] || Boolean(uploadingSlot)} className="w-full sm:w-auto">
+            {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
+            {busy ? "Enviando e confirmando..." : "Enviar e publicar"}
+          </Button>
+          {busy && <p className="text-xs text-muted-foreground">Não feche esta página. A publicação só acontece depois que o servidor abrir o primeiro byte do arquivo.</p>}
+        </div>
+      </Card>
+    );
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-bold text-card-foreground">Cadastro Inicial</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Gerencie os vídeos, a explicação de conexão e a tarja fina exibida no CRM.</p>
+        </div>
+        <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading || saving || Boolean(uploadingSlot)}>
+          <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />Atualizar
+        </Button>
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        {videoCard("welcome")}
+        {videoCard("connection")}
+      </div>
+
+      <Card className="border-border bg-card p-4 sm:p-5">
+        <Label htmlFor="connection-explanation">Explicação escrita da conexão</Label>
+        <Textarea
+          id="connection-explanation"
+          rows={4}
+          value={settings.connection_explanation}
+          disabled={loading || saving}
+          onChange={(event) => setSettings((current) => ({ ...current, connection_explanation: event.target.value }))}
+          className="mt-2"
+        />
+      </Card>
+
+      <Card className="border-border bg-card p-4 sm:p-5">
+        <div className="flex items-start gap-3">
+          <div className="rounded-lg bg-accent/10 p-2 text-accent"><Megaphone className="h-5 w-5" /></div>
+          <div className="min-w-0 flex-1">
+            <h3 className="font-bold text-card-foreground">Tarja de atualizações visuais</h3>
+            <p className="mt-1 text-xs text-muted-foreground">Quando ativada, aparece no topo tanto para quem conecta um número quanto para quem já usa o CRM.</p>
+            <label className="mt-4 flex cursor-pointer items-center gap-2 text-sm font-medium text-card-foreground">
+              <input
+                type="checkbox"
+                checked={settings.banner_enabled}
+                disabled={loading || saving}
+                onChange={(event) => setSettings((current) => ({ ...current, banner_enabled: event.target.checked }))}
+                className="h-4 w-4"
+              />
+              Ativar a tarja laranja fina no CRM
+            </label>
+            <div className="mt-3 space-y-2">
+              <Label htmlFor="onboarding-banner-text">Texto da tarja</Label>
+              <Textarea
+                id="onboarding-banner-text"
+                rows={2}
+                value={settings.banner_text}
+                disabled={loading || saving}
+                onChange={(event) => setSettings((current) => ({ ...current, banner_text: event.target.value }))}
+              />
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <Button onClick={() => void saveSettings()} disabled={loading || saving || Boolean(uploadingSlot)}>
+        {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+        Salvar textos e tarja
+      </Button>
+    </div>
+  );
+}

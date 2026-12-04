@@ -58,6 +58,15 @@ export default {
           cyan: "hsl(var(--mro-cyan))",
           purple: "hsl(var(--mro-purple))",
         },
+        onboarding: {
+          surface: "hsl(var(--onboarding-surface))",
+          foreground: "hsl(var(--onboarding-foreground))",
+          muted: "hsl(var(--onboarding-muted))",
+          border: "hsl(var(--onboarding-border))",
+          accent: "hsl(var(--onboarding-accent))",
+          warning: "hsl(var(--onboarding-warning))",
+          "warning-foreground": "hsl(var(--onboarding-warning-foreground))",
+        },
         sidebar: {
           DEFAULT: "hsl(var(--sidebar-background))",
           foreground: "hsl(var(--sidebar-foreground))",

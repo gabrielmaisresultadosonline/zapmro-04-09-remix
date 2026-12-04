@@ -162,6 +162,105 @@ serve(async (req) => {
       return json({ success: true, stats: stats || {}, video: video || null });
     }
 
+    if (action === "onboarding_get") {
+      const { data: settings, error } = await supabase
+        .from("sales_onboarding_settings")
+        .select("*")
+        .eq("id", "onboarding")
+        .maybeSingle();
+      if (error) return json({ success: false, error: error.message }, 500);
+      return json({ success: true, settings: settings || null });
+    }
+
+    if (action === "onboarding_save") {
+      const connectionExplanation = String(body.connectionExplanation || "").trim();
+      const bannerText = String(body.bannerText || "").trim();
+      const bannerEnabled = body.bannerEnabled === true;
+      if (!connectionExplanation || connectionExplanation.length > 10000) {
+        return json({ success: false, error: "A explicação da conexão deve ter entre 1 e 10.000 caracteres." }, 400);
+      }
+      if ((bannerEnabled && !bannerText) || bannerText.length > 500) {
+        return json({ success: false, error: "O texto da tarja é obrigatório quando ativa e deve ter no máximo 500 caracteres." }, 400);
+      }
+      const { data: settings, error } = await supabase
+        .from("sales_onboarding_settings")
+        .upsert({
+          id: "onboarding",
+          connection_explanation: connectionExplanation,
+          banner_enabled: bannerEnabled,
+          banner_text: bannerText || "Estamos passando por algumas atualizações visuais na página, então caso não encontre algum vídeo, estamos atualizando.",
+          updated_at: new Date().toISOString(),
+        })
+        .select("*")
+        .single();
+      if (error) return json({ success: false, error: error.message }, 500);
+      return json({ success: true, settings });
+    }
+
+    if (action === "onboarding_video_prepare_upload") {
+      const slot = String(body.slot || "");
+      if (slot !== "welcome" && slot !== "connection") {
+        return json({ success: false, error: "Espaço de vídeo inválido." }, 400);
+      }
+      const fileName = String(body.fileName || "").trim();
+      const fileType = String(body.fileType || "video/mp4").toLowerCase();
+      const fileSize = Number(body.fileSize);
+      if (!/\.mp4$/i.test(fileName) || (fileType && fileType !== "video/mp4")) {
+        return json({ success: false, error: "O vídeo precisa ser um arquivo MP4." }, 400);
+      }
+      if (!Number.isFinite(fileSize) || fileSize <= 0 || fileSize > 500 * 1024 * 1024) {
+        return json({ success: false, error: "O vídeo MP4 deve ter no máximo 500 MB." }, 400);
+      }
+      const path = `onboarding/${slot}/${Date.now()}-${crypto.randomUUID()}.mp4`;
+      const { data, error } = await supabase.storage.from("assets").createSignedUploadUrl(path);
+      if (error || !data?.token) return json({ success: false, error: error?.message || "Não foi possível preparar o upload." }, 500);
+      return json({ success: true, path, token: data.token });
+    }
+
+    if (action === "onboarding_video_save") {
+      const slot = String(body.slot || "");
+      if (slot !== "welcome" && slot !== "connection") {
+        return json({ success: false, error: "Espaço de vídeo inválido." }, 400);
+      }
+      const path = String(body.path || "");
+      const fileName = String(body.fileName || `video-${slot}.mp4`).slice(0, 240);
+      const fileSize = Number(body.fileSize);
+      const expectedPath = new RegExp(`^onboarding/${slot}/[0-9]+-[0-9a-f-]+\\.mp4$`, "i");
+      if (!expectedPath.test(path) || !Number.isFinite(fileSize) || fileSize <= 0 || fileSize > 500 * 1024 * 1024) {
+        return json({ success: false, error: "Arquivo de vídeo inválido." }, 400);
+      }
+      const { data: publicData } = supabase.storage.from("assets").getPublicUrl(path);
+      const videoUrl = publicData.publicUrl;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15000);
+      try {
+        const check = await fetch(videoUrl, { headers: { Range: "bytes=0-0" }, signal: controller.signal });
+        if (!check.ok || !check.body) throw new Error("O servidor não conseguiu abrir o MP4 enviado.");
+        const reader = check.body.getReader();
+        const first = await reader.read();
+        await reader.cancel();
+        if (first.done || !first.value?.byteLength) throw new Error("O MP4 enviado está vazio ou ilegível.");
+      } catch (error) {
+        return json({ success: false, error: `O upload não foi confirmado: ${(error as Error).message}` }, 500);
+      } finally {
+        clearTimeout(timer);
+      }
+      const now = new Date().toISOString();
+      const payload: Record<string, unknown> = { id: "onboarding", updated_at: now };
+      payload[`${slot}_video_url`] = videoUrl;
+      payload[`${slot}_storage_path`] = path;
+      payload[`${slot}_file_name`] = fileName;
+      payload[`${slot}_file_size`] = fileSize;
+      payload[`${slot}_updated_at`] = now;
+      const { data: settings, error } = await supabase
+        .from("sales_onboarding_settings")
+        .upsert(payload)
+        .select("*")
+        .single();
+      if (error) return json({ success: false, error: error.message }, 500);
+      return json({ success: true, settings });
+    }
+
     if (action === "list_storage") {
       const [storage, vps] = await Promise.all([
         supabase.rpc("crm_admin_storage_overview"),

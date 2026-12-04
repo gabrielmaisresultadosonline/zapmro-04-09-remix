@@ -16,6 +16,9 @@ import {
 } from "@/lib/whatsappNumbers";
 import { DisconnectedNumbersHistory } from "@/components/crm/DisconnectedNumbersHistory";
 import { NumberContentCopyDialog } from "@/components/crm/NumberContentCopyDialog";
+import { OnboardingWelcome } from "@/components/crm/OnboardingWelcome";
+import { OnboardingUpdateNotice } from "@/components/crm/OnboardingUpdateNotice";
+import type { OnboardingSettings } from "@/lib/onboarding";
 
 /** Contato do administrador para liberação de números extras. */
 const SUPPORT_WHATSAPP_URL =
@@ -31,6 +34,8 @@ export interface WhatsAppNumberSelectorProps {
   onSelected: (record: WhatsAppNumberRecord) => void;
   /** Inicia o Embedded Signup da Meta para conectar mais um número. */
   onConnectNew: () => void;
+  userName?: string;
+  onboardingSettings?: OnboardingSettings | null;
 }
 
 /**
@@ -43,6 +48,8 @@ export function WhatsAppNumberSelector({
   maxNumbers,
   onSelected,
   onConnectNew,
+  userName = "",
+  onboardingSettings = null,
 }: WhatsAppNumberSelectorProps) {
   const [numbers, setNumbers] = useState<WhatsAppNumberRecord[]>(() => getCachedUserNumbers(userId) ?? []);
   const [loading, setLoading] = useState(() => getCachedUserNumbers(userId) === null);
@@ -146,8 +153,11 @@ export function WhatsAppNumberSelector({
 
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-gradient-to-br from-[#0c1317] via-[#111b21] to-[#0c1317] p-4 sm:p-6">
-      <div className="w-full max-w-xl bg-[#202c33] rounded-2xl shadow-2xl border border-white/5 p-6 sm:p-8">
+    <div className="min-h-screen w-full bg-gradient-to-br from-[#0c1317] via-[#111b21] to-[#0c1317]">
+      <OnboardingUpdateNotice settings={onboardingSettings} />
+      <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 lg:py-8">
+        <OnboardingWelcome userId={userId} userName={userName} settings={onboardingSettings} />
+        <div className="mx-auto w-full max-w-xl bg-[#202c33] rounded-2xl shadow-2xl border border-white/5 p-6 sm:p-8">
         <div className="text-center mb-6">
           <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-[#00a884]/10 flex items-center justify-center">
             <MessageSquare className="w-8 h-8 text-[#00a884]" />
@@ -301,6 +311,7 @@ export function WhatsAppNumberSelector({
             <DisconnectedNumbersHistory userId={userId} numbers={numbers} />
           </div>
         )}
+        </div>
       </div>
 
       {showLimit && (

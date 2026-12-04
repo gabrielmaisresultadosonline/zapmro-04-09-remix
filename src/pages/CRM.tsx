@@ -179,6 +179,8 @@ import RetentionNoticePopup from "@/components/crm/RetentionNoticePopup";
 import { IncidentNoticeDialog } from "@/components/crm/IncidentNoticeDialog";
 import FirstTutorialVideo from "@/components/sales/FirstTutorialVideo";
 import { WhatsAppNumberSelector } from "@/components/crm/WhatsAppNumberSelector";
+import { OnboardingUpdateNotice } from "@/components/crm/OnboardingUpdateNotice";
+import { useOnboardingSettings } from "@/lib/useOnboardingSettings";
 import {
   fetchMaxWhatsAppNumbers,
   fetchUserNumbers,
@@ -625,6 +627,8 @@ const CRM = () => {
   const [maxWhatsAppNumbers, setMaxWhatsAppNumbers] = useState<number>(1);
   const [activeNumberId, setActiveNumberId] = useState<string | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [currentUserName, setCurrentUserName] = useState("");
+  const { settings: onboardingSettings } = useOnboardingSettings();
   const [userNumbersCount, setUserNumbersCount] = useState<number>(0);
   const [realtimeStatus, setRealtimeStatus] = useState<'connecting' | 'online' | 'reconnecting'>('connecting');
   const [isMyDataOpen, setIsMyDataOpen] = useState(false);
@@ -2840,10 +2844,11 @@ const CRM = () => {
  
         const { data: profile } = await supabase
          .from('crm_profiles')
-         .select('role')
+         .select('role, full_name')
          .eq('user_id', user.id)
          .maybeSingle();
        if (profile) setUserRole(profile.role);
+       setCurrentUserName(String(profile?.full_name || user.user_metadata?.full_name || ''));
 
        // Multi-WhatsApp: só ativa a tela de escolha para cadastros liberados
        // pelo admin (crm_profiles.max_whatsapp_numbers > 1).
@@ -6010,6 +6015,8 @@ const CRM = () => {
     return (
       <WhatsAppNumberSelector
         userId={currentUserId}
+        userName={currentUserName}
+        onboardingSettings={onboardingSettings}
         maxNumbers={maxWhatsAppNumbers}
         onSelected={(record: WhatsAppNumberRecord) => {
           // Fixa o escopo ANTES de qualquer consulta para não misturar caixas.
@@ -6111,7 +6118,8 @@ const CRM = () => {
 
   return (
     <SidebarProvider>
-      <div className={`h-[100dvh] w-full flex overflow-hidden bg-[#f0f2f5] dark:bg-[#0c1317] ${crmTheme === 'light' ? 'crm-theme-light' : ''}`}>
+      <OnboardingUpdateNotice settings={onboardingSettings} fixed />
+      <div className={`h-[100dvh] w-full flex overflow-hidden bg-[#f0f2f5] dark:bg-[#0c1317] ${crmTheme === 'light' ? 'crm-theme-light' : ''} ${onboardingSettings?.banner_enabled && onboardingSettings.banner_text.trim() ? 'pt-12 sm:pt-7' : ''}`}>
         <AnnouncementPopup />
         <RetentionNoticePopup />
         <IncidentNoticeDialog userId={currentUserId} />

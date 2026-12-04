@@ -45,6 +45,13 @@
     --mro-green: 164 100% 26%;
     --mro-green-light: 142 76% 36%;
     --mro-green-dark: 164 100% 20%;
+    --onboarding-surface: 204 22% 16%;
+    --onboarding-foreground: 0 0% 100%;
+    --onboarding-muted: 200 10% 70%;
+    --onboarding-border: 198 16% 30%;
+    --onboarding-accent: 161 100% 38%;
+    --onboarding-warning: 32 95% 55%;
+    --onboarding-warning-foreground: 32 100% 10%;
     --whatsapp-chat-bg: 37 32% 92%; /* #E5DDD5 */
     --whatsapp-bubble-out: 142 45% 85%; /* #DCF8C6 */
     --whatsapp-bubble-in: 0 0% 100%; /* #FFFFFF */

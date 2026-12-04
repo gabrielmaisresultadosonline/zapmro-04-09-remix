@@ -8,6 +8,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import OnboardingAdminPanel from "@/components/admin/OnboardingAdminPanel";
+import type { AdminCreds } from "@/lib/adminCentralApi";
 import {
   Dialog,
   DialogContent,
@@ -210,7 +213,7 @@ async function uploadFile(file: File, prefix: string): Promise<string | null> {
   return data.publicUrl;
 }
 
-export default function TutorialsAdminPanel() {
+function TutorialLibraryPanel() {
   const [modules, setModules] = useState<Module[]>([]);
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState<Module | null>(null);
@@ -459,7 +462,7 @@ export default function TutorialsAdminPanel() {
                 checked={moduleForm.is_active !== false}
                 onChange={(e) => setModuleForm({ ...moduleForm, is_active: e.target.checked })}
               />
-              Ativo (exibir na página /vendas)
+              Ativo (exibir nos tutoriais do CRM)
             </label>
           </div>
           <DialogFooter>
@@ -893,5 +896,18 @@ function ModuleDetail({ module, onBack }: { module: Module; onBack: () => void }
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+export default function TutorialsAdminPanel({ creds }: { creds: AdminCreds | null }) {
+  return (
+    <Tabs defaultValue="library" className="w-full">
+      <TabsList className="mb-4 flex h-auto flex-wrap justify-start gap-1 bg-card">
+        <TabsTrigger value="library">Biblioteca de tutoriais</TabsTrigger>
+        <TabsTrigger value="onboarding">Cadastro Inicial</TabsTrigger>
+      </TabsList>
+      <TabsContent value="library"><TutorialLibraryPanel /></TabsContent>
+      <TabsContent value="onboarding"><OnboardingAdminPanel creds={creds} /></TabsContent>
+    </Tabs>
   );
 }

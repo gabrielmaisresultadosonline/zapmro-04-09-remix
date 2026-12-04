@@ -1,5 +1,13 @@
 # Roadmap
 
+- [x] Criar a tela inicial responsiva de boas-vindas com nome, vídeo principal em todas as visitas e seleção/conexão de números.
+- [x] Adicionar cascata de conexão com vídeo e explicação, podendo fechar e manter fechada.
+- [x] Criar no AdminCentral a área Cadastro Inicial para vídeos, texto da explicação e tarja laranja ativável.
+- [x] Exibir a tarja discreta no topo para quem está conectando ou já usa o CRM.
+- [x] Validar três regras, persistência após recarregar, números, uploads simulados, desktop/celular, tipagem e compilação.
+- [ ] Aplicar migração 148 e validar uploads e tarja reais na VPS: depende da atualização externa e dos MP4 do usuário.
+- [x] Salvar a alteração no repositório.
+
 - [x] Remover Tutoriais e Precisa verificar seu portfólio da navegação pública de /vendas, mantendo Preços e o restante da página.
 - [x] Levar links antigos de /vendas/tutoriais ao login do CRM e retirar o atalho público restante na tela de conexão.
 - [x] Substituir o exemplo do Assistente I.A. por atendimento de pedido sem preços, descontos ou botão de assinatura.

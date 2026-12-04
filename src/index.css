@@ -616,6 +616,20 @@
     max-height: 100dvh;
     background: hsl(var(--onboarding-foreground));
   }
+  .onboarding-intro {
+    --onboarding-copy: 0 0% 0%;
+    --onboarding-foreground: var(--onboarding-copy);
+    --onboarding-muted: var(--onboarding-copy);
+    color: hsl(var(--onboarding-copy));
+  }
+  .onboarding-intro button, .onboarding-intro .onboarding-btn-green {
+    color: hsl(var(--onboarding-copy));
+  }
+  .onboarding-intro > header {
+    background: hsl(var(--onboarding-surface));
+    border-radius: 0.5rem;
+    padding: 1rem;
+  }
   .onboarding-panel {
     border: 1px solid hsl(var(--onboarding-border));
     border-radius: 0.9rem;

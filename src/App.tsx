@@ -19,7 +19,6 @@ const CRM = lazy(() => import("./pages/CRM"));
 const CRMLogin = lazy(() => import("./pages/CRMLogin"));
 const AdminCentral = lazy(() => import("./pages/AdminCentral"));
 const GoogleContactsCallback = lazy(() => import("./pages/GoogleContactsCallback"));
-const SalesTutoriais = lazy(() => import("./pages/SalesTutoriais"));
 const PortfolioVerification = lazy(() => import("./pages/PortfolioVerification"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 const TermsOfService = lazy(() => import("./pages/TermsOfService"));
@@ -63,7 +62,7 @@ const App = () => (
             <Route path="/admincentral" element={<AdminCentral />} />
             <Route path="/administracao" element={<AdminCentral />} />
             <Route path="/vendas" element={<Sales />} />
-            <Route path="/vendas/tutoriais" element={<SalesTutoriais />} />
+            <Route path="/vendas/tutoriais" element={<Navigate to="/crm/login" replace />} />
             <Route path="/vendas/verificar-portfolio" element={<PortfolioVerification />} />
             <Route path="/google-callback" element={<GoogleContactsCallback />} />
             <Route path="/google-callback2" element={<GoogleContactsCallback />} />

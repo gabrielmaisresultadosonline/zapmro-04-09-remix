@@ -6080,14 +6080,6 @@ const CRM = () => {
               headline="Como conectar o WhatsApp"
               subline="Assista o vídeo 03 — passo a passo para conectar sua conta oficial."
             />
-            <a
-              href="/vendas/tutoriais"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="block w-full text-center h-11 leading-[44px] rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-sm transition"
-            >
-              Ver todos os tutoriais
-            </a>
           </div>
         </div>
 

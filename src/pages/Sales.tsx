@@ -6,7 +6,6 @@ import { Logo } from "@/components/Logo";
 import { Link } from "react-router-dom";
 import { BookOpen } from "lucide-react";
 import PurchaseDialog, { type PlanKey } from "@/components/sales/PurchaseDialog";
-import SalesTutorials from "@/components/sales/SalesTutorials";
 import HomeHeroVideo from "@/components/sales/HomeHeroVideo";
 import WindowRulesSection from "@/components/sales/WindowRulesSection";
 import { useState } from "react";
@@ -86,10 +85,6 @@ const SALES_WHATSAPP_MESSAGE = "Vim pelo site do zapmro !";
 
              {/* Desktop nav */}
              <nav className="hidden md:flex items-center gap-8 text-sm font-medium">
-               <Link to="/vendas/tutoriais" className="whitespace-nowrap hover:text-green-600 transition-colors">Tutoriais</Link>
-               <Link to="/vendas/verificar-portfolio" className="whitespace-nowrap hover:text-green-600 transition-colors text-orange-600 font-semibold">
-                 Precisa verificar seu portfólio?
-               </Link>
                <a href="#precos" className="whitespace-nowrap hover:text-green-600 transition-colors">Preços</a>
              </nav>
 
@@ -104,10 +99,6 @@ const SALES_WHATSAPP_MESSAGE = "Vim pelo site do zapmro !";
            {menuOpen && (
              <div className="md:hidden border-t border-slate-100 bg-white/95 backdrop-blur-md">
                <nav className="container mx-auto px-4 py-4 flex flex-col gap-3 text-sm font-medium">
-                 <Link to="/vendas/tutoriais" onClick={() => setMenuOpen(false)} className="py-2 hover:text-green-600 transition-colors">Tutoriais</Link>
-                 <Link to="/vendas/verificar-portfolio" onClick={() => setMenuOpen(false)} className="py-2 hover:text-green-600 transition-colors text-orange-600 font-semibold">
-                   Precisa verificar seu portfólio?
-                 </Link>
                  <a href="#precos" onClick={() => setMenuOpen(false)} className="py-2 hover:text-green-600 transition-colors">Preços</a>
                </nav>
              </div>
@@ -461,13 +452,13 @@ const SALES_WHATSAPP_MESSAGE = "Vim pelo site do zapmro !";
                   
                   <div className="space-y-4">
                     <div className="bg-white/5 rounded-2xl p-3 max-w-[85%]">
-                      <p className="text-xs text-slate-300">Olá! Gostaria de saber os preços dos planos anuais.</p>
+                      <p className="text-xs text-slate-300">Olá! Gostaria de saber onde está meu pedido.</p>
                     </div>
                     <div className="bg-green-900/40 rounded-2xl p-3 max-w-[85%] ml-auto border border-green-500/20">
-                      <p className="text-xs text-white">Com certeza! Nosso plano anual está com 77% de desconto por apenas R$ 397/ano. Posso te enviar o link para assinatura?</p>
+                      <p className="text-xs text-white">Seu pedido já saiu para entrega e deve chegar hoje. Quer receber as próximas atualizações por aqui?</p>
                     </div>
                     <div className="bg-green-900/20 rounded-2xl p-2 border border-green-500/10 flex flex-col gap-2">
-                      <Button size="sm" className="bg-green-600 hover:bg-green-700 h-8 text-[10px] text-white font-bold">ASSINAR AGORA</Button>
+                      <Button size="sm" className="bg-green-600 hover:bg-green-700 h-8 text-[10px] text-white font-bold">QUERO RECEBER</Button>
                       <Button size="sm" variant="outline" className="h-8 text-[10px] text-white border-white/10 hover:bg-white/5">Falar com Humano</Button>
                     </div>
                   </div>
@@ -875,8 +866,6 @@ const SALES_WHATSAPP_MESSAGE = "Vim pelo site do zapmro !";
        </section>
 
         <WindowRulesSection />
- 
-         {/* Tutoriais movidos para /vendas/tutoriais */}
 
         {/* Footer */}
        <footer className="py-12 border-t border-slate-100">

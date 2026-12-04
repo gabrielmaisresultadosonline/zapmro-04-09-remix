@@ -1,5 +1,10 @@
 # Roadmap
 
+- [x] Remover Tutoriais e Precisa verificar seu portfólio da navegação pública de /vendas, mantendo Preços e o restante da página.
+- [x] Levar links antigos de /vendas/tutoriais ao login do CRM e retirar o atalho público restante na tela de conexão.
+- [x] Substituir o exemplo do Assistente I.A. por atendimento de pedido sem preços, descontos ou botão de assinatura.
+- [x] Validar desktop, celular, redirecionamento e compilação; salvar a alteração.
+
 - [x] Adicionar vídeo MP4 da página inicial com reprodução muda em segundo plano, chamado sobreposto e controles sem linha do tempo.
 - [x] Criar no AdminCentral a aba Vídeo & Estatísticas com envio por URL de upload assinada e prévia do vídeo atual.
 - [x] Registrar acessos únicos e visualizações de 50%/100%, com região aproximada pelo IP e dados visíveis somente no AdminCentral.

@@ -127,7 +127,7 @@ export default function HomeHeroVideo() {
   };
 
   return (
-    <div className="relative mx-auto mb-10 aspect-video w-full max-w-5xl overflow-hidden rounded-[1.5rem] border border-green-100 bg-slate-950 shadow-2xl shadow-green-900/10 md:rounded-[2rem]">
+    <div className="relative mx-auto mb-10 aspect-video w-[86%] max-w-3xl sm:w-full overflow-hidden rounded-[1.5rem] border border-green-100 bg-slate-950 shadow-2xl shadow-green-900/10 md:rounded-[2rem]">
       <video
         ref={videoRef}
         src={videoUrl}
@@ -154,13 +154,13 @@ export default function HomeHeroVideo() {
         <button
           type="button"
           onClick={startWatching}
-          className="absolute inset-0 z-10 flex w-full flex-col items-center justify-center gap-4 bg-slate-950/35 px-4 text-white backdrop-blur-[1px] transition hover:bg-slate-950/25 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-green-400"
+          className="absolute inset-0 z-10 flex w-full flex-col items-center justify-center gap-3 bg-slate-950/35 px-4 text-white backdrop-blur-[1px] transition hover:bg-slate-950/25 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-green-400"
           aria-label="Clique para assistir ao vídeo com som"
         >
-          <span className="flex h-16 w-16 items-center justify-center rounded-full border border-white/50 bg-white/15 shadow-xl backdrop-blur-md transition group-hover:scale-105 md:h-20 md:w-20">
-            <Play className="ml-1 h-8 w-8 fill-current md:h-10 md:w-10" />
+          <span className="flex h-12 w-12 items-center justify-center rounded-full border border-white/50 bg-white/15 shadow-xl backdrop-blur-md transition group-hover:scale-105 md:h-20 md:w-20">
+            <Play className="ml-1 h-6 w-6 fill-current md:h-10 md:w-10" />
           </span>
-          <span className="text-base font-black tracking-[0.16em] drop-shadow-lg sm:text-xl md:text-2xl">CLIQUE PARA ASSISTIR</span>
+          <span className="rounded-full bg-[#25D366] px-5 py-2 text-sm font-black tracking-[0.12em] text-white shadow-lg shadow-green-900/30 sm:px-7 sm:text-lg md:text-xl">CLIQUE PARA ASSISTIR</span>
         </button>
       )}
 

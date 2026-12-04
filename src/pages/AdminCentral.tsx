@@ -26,6 +26,7 @@ import MigrationExtras from "@/components/admin/MigrationExtras";
 import StorageAdminPanel from "@/components/admin/StorageAdminPanel";
 import OnlineNowPanel from "@/components/admin/OnlineNowPanel";
 import FlowCopyAdminPanel from "@/components/admin/FlowCopyAdminPanel";
+import HomepageVideoAdminPanel from "@/components/admin/HomepageVideoAdminPanel";
 import { toast } from "sonner";
 import {
   Loader2,
@@ -1209,6 +1210,7 @@ export default function AdminCentral() {
             <TabsTrigger value="sales" className="data-[state=active]:bg-[#25D366] data-[state=active]:text-white">Vendas</TabsTrigger>
             <TabsTrigger value="announcements" className="data-[state=active]:bg-[#25D366] data-[state=active]:text-white">Avisos (Popup)</TabsTrigger>
             <TabsTrigger value="tutorials" className="data-[state=active]:bg-[#25D366] data-[state=active]:text-white">Tutoriais</TabsTrigger>
+            <TabsTrigger value="homepage-video" className="data-[state=active]:bg-[#25D366] data-[state=active]:text-white gap-1.5"><BarChart3 className="h-3.5 w-3.5" /> Vídeo & Estatísticas</TabsTrigger>
             <TabsTrigger value="storage" className="data-[state=active]:bg-[#25D366] data-[state=active]:text-white gap-1.5">
               <HardDrive className="h-3.5 w-3.5" /> Armazenamento
             </TabsTrigger>
@@ -1448,6 +1450,10 @@ export default function AdminCentral() {
 
           <TabsContent value="tutorials" className="mt-4">
             <TutorialsAdminPanel />
+          </TabsContent>
+
+          <TabsContent value="homepage-video" className="mt-4">
+            <HomepageVideoAdminPanel creds={creds} />
           </TabsContent>
 
           <TabsContent value="online" className="mt-4">

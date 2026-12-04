@@ -7,6 +7,7 @@ import { Link } from "react-router-dom";
 import { BookOpen } from "lucide-react";
 import PurchaseDialog, { type PlanKey } from "@/components/sales/PurchaseDialog";
 import SalesTutorials from "@/components/sales/SalesTutorials";
+import HomeHeroVideo from "@/components/sales/HomeHeroVideo";
 import WindowRulesSection from "@/components/sales/WindowRulesSection";
 import { useState } from "react";
  import whatsappGirlBgImg from "@/assets/whatsapp-meta-hero.png";
@@ -137,7 +138,8 @@ const SALES_WHATSAPP_MESSAGE = "Vim pelo site do zapmro !";
             </p>
            <p className="text-xl text-slate-600 mb-10 max-w-2xl mx-auto">
              Atenda seus clientes de forma profissional, automatize suas vendas e tenha a segurança de uma conexão oficial sem riscos de bloqueio.
-           </p>
+            </p>
+            <HomeHeroVideo />
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
                <Button
                  size="lg"

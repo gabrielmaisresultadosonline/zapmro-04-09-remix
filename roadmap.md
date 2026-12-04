@@ -1,5 +1,11 @@
 # Roadmap
 
+- [x] Adicionar vídeo MP4 da página inicial com reprodução muda em segundo plano, chamado sobreposto e controles sem linha do tempo.
+- [x] Criar no AdminCentral a aba Vídeo & Estatísticas com envio por URL de upload assinada e prévia do vídeo atual.
+- [x] Registrar acessos únicos e visualizações de 50%/100%, com região aproximada pelo IP e dados visíveis somente no AdminCentral.
+- [x] Adicionar migração 147 e função pública de telemetria, validar regras, controles, responsividade e compilação.
+- [ ] Validar upload e métricas reais após atualizar a VPS: depende do MP4 e do ambiente externo do usuário.
+
 - [x] Corrigir regressão dos fluxos com botão e imagem: nunca repetir sem mídia, preparar o cabeçalho pelo ID da Meta e respeitar falhas dos botões de link.
 - [x] Reproduzir a falha anterior e validar 14 testes de envio, mídia, falhas e organização com compilação sem erros.
 - [ ] Confirmar um fluxo real com imagem e botão após atualizar a VPS: depende do Meta e da conta externa do usuário.

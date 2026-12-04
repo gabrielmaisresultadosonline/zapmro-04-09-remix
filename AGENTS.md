@@ -31,3 +31,4 @@
 - Deduplicated uploads (uploadDedupedMedia) reuse a hash path only when mediaFileOpens reads its first byte, and every new upload is read back before reporting success; Storage metadata (list/HEAD) can outlive lost files.
 - The open WhatsApp number is per browser tab (sessionStorage) and its credentials overlay shared crm_settings in the UI, so switching numbers in one browser never changes another.
 - Orphan-scan lists under /tmp/zapmro-orfaos-* are deleted when automatic cleanup ends and swept daily after 24h; the 10-minute storage cron rescans the disk at most hourly, so maintenance never fills /tmp or burns CPU.
+- Homepage video uses signed MP4 uploads to assets and public telemetry through sales-home-analytics; visitor regions and aggregates are service-role-only, raw IPs are never stored, and progress is monotonic per anonymous browser visitor.

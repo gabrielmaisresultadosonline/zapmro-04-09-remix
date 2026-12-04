@@ -6,6 +6,9 @@ verify_jwt = false
 [functions.crm-central-admin-login]
 verify_jwt = false
 
+[functions.sales-home-analytics]
+verify_jwt = false
+
 [functions.crm-sales-checkout]
 verify_jwt = false
 

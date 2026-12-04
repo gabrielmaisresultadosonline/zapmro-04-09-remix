@@ -99,6 +99,69 @@ serve(async (req) => {
       return json({ success: true });
     }
 
+    if (action === "homepage_video_prepare_upload") {
+      const fileName = String(body.fileName || "").trim();
+      const fileType = String(body.fileType || "video/mp4").toLowerCase();
+      const fileSize = Number(body.fileSize);
+      if (!/\.mp4$/i.test(fileName) || (fileType && fileType !== "video/mp4")) {
+        return json({ success: false, error: "O vídeo da página inicial precisa ser um arquivo MP4." }, 400);
+      }
+      if (!Number.isFinite(fileSize) || fileSize <= 0 || fileSize > 500 * 1024 * 1024) {
+        return json({ success: false, error: "O vídeo MP4 deve ter no máximo 500 MB." }, 400);
+      }
+      const path = `homepage/${Date.now()}-${crypto.randomUUID()}.mp4`;
+      const { data, error } = await supabase.storage.from("assets").createSignedUploadUrl(path);
+      if (error || !data?.token) return json({ success: false, error: error?.message || "Não foi possível preparar o upload." }, 500);
+      return json({ success: true, path, token: data.token });
+    }
+
+    if (action === "homepage_video_save") {
+      const path = String(body.path || "");
+      const fileName = String(body.fileName || "video-pagina-inicial.mp4").slice(0, 240);
+      const fileSize = Number(body.fileSize);
+      if (!/^homepage\/[0-9]+-[0-9a-f-]+\.mp4$/i.test(path) || !Number.isFinite(fileSize) || fileSize <= 0 || fileSize > 500 * 1024 * 1024) {
+        return json({ success: false, error: "Arquivo de vídeo inválido." }, 400);
+      }
+      const { data: publicData } = supabase.storage.from("assets").getPublicUrl(path);
+      const videoUrl = publicData.publicUrl;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15000);
+      try {
+        // Metadados do Storage podem sobreviver a um arquivo perdido: lê o primeiro
+        // byte antes de publicar, sem baixar o MP4 inteiro para a Edge Function.
+        const check = await fetch(videoUrl, { headers: { Range: "bytes=0-0" }, signal: controller.signal });
+        if (!check.ok || !check.body) throw new Error("O servidor não conseguiu abrir o MP4 enviado.");
+        const reader = check.body.getReader();
+        const first = await reader.read();
+        await reader.cancel();
+        if (first.done || !first.value?.byteLength) throw new Error("O MP4 enviado está vazio ou ilegível.");
+      } catch (error) {
+        return json({ success: false, error: `O upload não foi confirmado: ${(error as Error).message}` }, 500);
+      } finally {
+        clearTimeout(timer);
+      }
+      const { data: video, error } = await supabase
+        .from("sales_homepage_settings")
+        .upsert({
+          id: "home", video_url: videoUrl, storage_path: path, file_name: fileName,
+          file_size: fileSize, mime_type: "video/mp4", is_active: true, updated_at: new Date().toISOString(),
+        })
+        .select("video_url, file_name, file_size, updated_at")
+        .single();
+      if (error) return json({ success: false, error: error.message }, 500);
+      return json({ success: true, video });
+    }
+
+    if (action === "homepage_video_stats") {
+      const [{ data: stats, error: statsError }, { data: video, error: videoError }] = await Promise.all([
+        supabase.rpc("sales_homepage_admin_stats"),
+        supabase.from("sales_homepage_settings").select("video_url, file_name, file_size, updated_at").eq("id", "home").maybeSingle(),
+      ]);
+      const error = statsError || videoError;
+      if (error) return json({ success: false, error: error.message }, 500);
+      return json({ success: true, stats: stats || {}, video: video || null });
+    }
+
     if (action === "list_storage") {
       const [storage, vps] = await Promise.all([
         supabase.rpc("crm_admin_storage_overview"),

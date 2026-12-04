@@ -5,7 +5,7 @@ import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { transcodeLabel, uploadSignedWithProgress, type SiteVideoTranscode } from "@/lib/siteVideos";
 import { Progress } from "@/components/ui/progress";
 import { adminCall, adminErrorMessage, adminRead, isUnconfirmed, type AdminCreds } from "@/lib/adminCentralApi";
-import { DEFAULT_CONNECTION_EXPLANATION, DEFAULT_ONBOARDING_BANNER_TEXT, type OnboardingSettings } from "@/lib/onboarding";
+import { DEFAULT_CONNECTION_EXPLANATION, DEFAULT_ONBOARDING_BANNER_TEXT, ONBOARDING_VIDEO_SLOTS, onboardingVideoKey, type OnboardingVideoSlot, type OnboardingSettings } from "@/lib/onboarding";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
 const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
-type VideoSlot = "welcome" | "connection";
+type VideoSlot = OnboardingVideoSlot;
 type SelectedFiles = Record<VideoSlot, File | null>;
 
 const emptySettings: OnboardingSettings = {
@@ -37,8 +37,8 @@ function formatBytes(value: number | null): string {
 
 export default function OnboardingAdminPanel({ creds }: { creds: AdminCreds | null }) {
   const [settings, setSettings] = useState<OnboardingSettings>(emptySettings);
-  const [files, setFiles] = useState<SelectedFiles>({ welcome: null, connection: null });
-  const [fileKeys, setFileKeys] = useState<Record<VideoSlot, number>>({ welcome: 0, connection: 0 });
+  const [files, setFiles] = useState<SelectedFiles>({ welcome: null, connection: null, cloud_api: null });
+  const [fileKeys, setFileKeys] = useState<Record<VideoSlot, number>>({ welcome: 0, connection: 0, cloud_api: 0 });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploadingSlot, setUploadingSlot] = useState<VideoSlot | null>(null);
@@ -160,29 +160,30 @@ export default function OnboardingAdminPanel({ creds }: { creds: AdminCreds | nu
   };
 
   const videoCard = (slot: VideoSlot) => {
-    const isWelcome = slot === "welcome";
-    const url = isWelcome ? settings.welcome_video_url : settings.connection_video_url;
-    const fileName = isWelcome ? settings.welcome_file_name : settings.connection_file_name;
-    const fileSize = isWelcome ? settings.welcome_file_size : settings.connection_file_size;
-    const updatedAt = isWelcome ? settings.welcome_updated_at : settings.connection_updated_at;
+    const titles = { welcome: "Vídeo principal de boas-vindas", connection: "Tutorial de Coexistência", cloud_api: "Tutorial da Cloud API Meta" };
+    const title = titles[slot];
+    const url = settings[`${slot}_video_url`] || null;
+    const fileName = settings[`${slot}_file_name`];
+    const fileSize = settings[`${slot}_file_size`];
+    const updatedAt = settings[`${slot}_updated_at`];
     const busy = uploadingSlot === slot;
-    const transcode = transcodes.find((t) => t.video_key === `onboarding_${slot}`);
+    const transcode = transcodes.find((t) => t.video_key === onboardingVideoKey(slot));
 
     return (
       <Card className="border-border bg-card p-4 sm:p-5">
         <div className="mb-4 flex items-start gap-3">
           <div className="rounded-lg bg-primary/10 p-2 text-primary"><Film className="h-5 w-5" /></div>
           <div>
-            <h3 className="font-bold text-card-foreground">{isWelcome ? "Vídeo principal de boas-vindas" : "Vídeo da cascata de conexão"}</h3>
+            <h3 className="font-bold text-card-foreground">{title}</h3>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              {isWelcome ? "Fica acima da lista de números, logo depois da saudação com o nome." : "Aparece ao abrir “Precisa conectar um número?”, junto da explicação escrita."}
+              {slot === "welcome" ? "Vídeo do painel de boas-vindas." : slot === "connection" ? "Abre no card Conectar via Coexistência. O vídeo já publicado é preservado." : "Abre no card Conectar direto na Cloud API Meta."}
             </p>
           </div>
         </div>
 
         <div className="overflow-hidden rounded-lg border border-border bg-muted">
           {url ? (
-            <video key={url} src={resolveMediaUrl(url)} controls playsInline preload="metadata" className="aspect-video h-auto w-full object-contain" aria-label={`Prévia: ${isWelcome ? "boas-vindas" : "conexão"}`} />
+            <video key={url} src={resolveMediaUrl(url)} controls playsInline preload="metadata" className="aspect-video h-auto w-full object-contain" aria-label={`Prévia: ${title}`} />
           ) : (
             <div className="flex aspect-video items-center justify-center px-4 text-center text-sm text-muted-foreground">Nenhum MP4 publicado neste espaço.</div>
           )}
@@ -237,9 +238,8 @@ export default function OnboardingAdminPanel({ creds }: { creds: AdminCreds | nu
         </Button>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-2">
-        {videoCard("welcome")}
-        {videoCard("connection")}
+      <div className="grid gap-4 xl:grid-cols-3">
+        {ONBOARDING_VIDEO_SLOTS.map((slot) => <div key={slot}>{videoCard(slot)}</div>)}
       </div>
 
       <Card className="border-border bg-card p-4 sm:p-5">

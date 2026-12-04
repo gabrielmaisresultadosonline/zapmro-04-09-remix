@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 
-export type SiteVideoKey = "home" | "onboarding_welcome" | "onboarding_connection";
+export type SiteVideoKey = "home" | "onboarding_welcome" | "onboarding_connection" | "onboarding_cloud_api";
 export type SiteVideoTranscode = {
   video_key: SiteVideoKey;
   hls_url: string | null;

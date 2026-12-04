@@ -1,3 +1,4 @@
+export { ONBOARDING_VIDEO_SLOTS, onboardingVideoKey, onboardingVideoSource, type OnboardingVideoSlot } from "../../supabase/functions/_shared/onboarding-videos";
 export const DEFAULT_CONNECTION_EXPLANATION =
   "Assista ao vídeo e siga o passo a passo para conectar seu WhatsApp oficial. Depois da conexão, o número aparecerá nesta tela para você abrir as conversas.";
 
@@ -13,6 +14,10 @@ export type OnboardingSettings = {
   connection_file_name: string | null;
   connection_file_size: number | null;
   connection_updated_at: string | null;
+  cloud_api_video_url?: string | null;
+  cloud_api_file_name?: string | null;
+  cloud_api_file_size?: number | null;
+  cloud_api_updated_at?: string | null;
   connection_explanation: string;
   banner_enabled: boolean;
   banner_text: string;

@@ -36,3 +36,12 @@ describe("cadastro inicial", () => {
     expect(welcomeGreeting("  ")).toBe("Seja bem-vindo(a)!");
   });
 });
+
+import { isOnboardingVideoSlot, onboardingVideoSource, onboardingVideoKey } from "./onboarding-videos";
+describe("vídeos independentes do cadastro inicial", () => {
+  const settings = { welcome_video_url: "welcome.mp4", connection_video_url: "coexistence.mp4", cloud_api_video_url: "cloud.mp4" };
+  it("preserva o vídeo original de boas-vindas", () => { expect(onboardingVideoSource(settings, "welcome")).toBe("welcome.mp4"); });
+  it("abre o vídeo existente de conexão para Coexistência", () => { expect(onboardingVideoSource(settings, "connection")).toBe("coexistence.mp4"); });
+  it("abre somente o vídeo próprio da Cloud API", () => { expect(onboardingVideoSource(settings, "cloud_api")).toBe("cloud.mp4"); expect(onboardingVideoSource({ connection_video_url: "coexistence.mp4" }, "cloud_api")).toBe(null); });
+  it("aceita os três uploads e mantém filas distintas", () => { expect(["welcome", "connection", "cloud_api"].map(isOnboardingVideoSlot)).toEqual([true, true, true]); expect(isOnboardingVideoSlot("other")).toBe(false); expect(onboardingVideoKey("cloud_api")).toBe("onboarding_cloud_api"); });
+});

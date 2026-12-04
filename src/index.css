@@ -625,15 +625,20 @@
   .onboarding-intro button, .onboarding-intro .onboarding-btn-green {
     color: hsl(var(--onboarding-copy));
   }
-  .onboarding-intro > header {
-    background: hsl(var(--onboarding-surface));
-    border-radius: 0.5rem;
-    padding: 1rem;
-  }
+  .onboarding-intro > header { padding: 0; }
+  .onboarding-eyebrow { background: hsl(var(--onboarding-welcome-bg)); }
+  .onboarding-panel-heading { border-bottom: 1px solid hsl(var(--onboarding-border)); }
+  .onboarding-tutorial { background: hsl(var(--onboarding-surface)); box-shadow: 0 3px 10px -6px hsl(var(--onboarding-accent) / 0.35); }
+  .onboarding-tutorial-button { background: hsl(var(--onboarding-welcome-bg)); border-color: hsl(var(--onboarding-accent) / 0.4); }
+  .onboarding-tutorial-button:hover { background: hsl(var(--onboarding-border)); }
+  .onboarding-meta-symbol { color: hsl(var(--onboarding-connect)); }
+  .onboarding-intro h1, .onboarding-intro h2, .onboarding-intro p, .onboarding-intro button { color: hsl(var(--onboarding-copy)); }
+  .onboarding-intro h1 .text-onboarding-accent { color: hsl(var(--onboarding-accent)); }
   .onboarding-panel {
     border: 1px solid hsl(var(--onboarding-border));
-    border-radius: 0.9rem;
-    padding: 1rem;
+    border-radius: 0.75rem;
+    overflow: hidden;
+    padding: 0;
     box-shadow: 0 18px 40px -28px hsl(var(--onboarding-accent) / 0.55), 0 2px 6px hsl(var(--onboarding-foreground) / 0.04);
     animation: onboarding-rise 0.6s ease-out both;
   }
@@ -641,7 +646,7 @@
     background: linear-gradient(160deg, hsl(var(--onboarding-surface)), hsl(var(--onboarding-welcome-bg)));
   }
   .onboarding-panel-help {
-    background: hsl(var(--onboarding-surface));
+    background: linear-gradient(160deg, hsl(var(--onboarding-surface)), hsl(var(--onboarding-welcome-bg)));
   }
   .onboarding-card {
     background: hsl(var(--onboarding-surface) / 0.85);
@@ -685,13 +690,13 @@
     inset: 0;
     background: linear-gradient(110deg, transparent 30%, hsl(0 0% 100% / 0.35) 50%, transparent 70%);
     transform: translateX(-100%);
-    animation: onboarding-shine 3.2s ease-in-out infinite;
+    animation: none;
   }
   .onboarding-btn-connect:hover { filter: brightness(1.06); }
   .onboarding-icon-ring {
     background: linear-gradient(135deg, hsl(var(--onboarding-accent)), hsl(var(--onboarding-accent-2)));
     box-shadow: 0 0 0 0 hsl(var(--onboarding-accent) / 0.5);
-    animation: onboarding-pulse 2.6s ease-out infinite;
+    animation: none;
   }
 }
 @keyframes onboarding-float { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(3rem,2rem) scale(1.1); } }
@@ -701,3 +706,11 @@
 @media (prefers-reduced-motion: reduce) {
   .onboarding-bg::before, .onboarding-bg::after, .onboarding-card, .onboarding-panel, .onboarding-btn-connect::after, .onboarding-icon-ring { animation: none; }
 }
+
+/* Stable light presentation even inside a dark CRM or mobile theme. */
+.onboarding-intro .onboarding-tutorial-button {
+  background: hsl(var(--onboarding-welcome-bg));
+  border-color: hsl(var(--onboarding-accent) / 0.4);
+  color: hsl(var(--onboarding-copy));
+}
+.onboarding-intro .onboarding-tutorial-button:hover { background: hsl(var(--onboarding-border)); }

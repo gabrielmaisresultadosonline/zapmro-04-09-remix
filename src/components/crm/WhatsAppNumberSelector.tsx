@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Copy, Eye, Loader2, Lock, MessageSquare, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import { Copy, Clipboard, Eye, Loader2, Lock, MessageCircle, MessageSquare, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
@@ -162,7 +163,7 @@ export function WhatsAppNumberSelector({
         <div className="mx-auto w-full max-w-xl">
         <div className="text-center mb-6">
           <div className="onboarding-icon-ring w-16 h-16 mx-auto mb-4 rounded-full flex items-center justify-center">
-            <MessageSquare className="w-8 h-8 text-onboarding-surface" />
+            <MessageCircle className="w-8 h-8 text-onboarding-surface" />
           </div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-onboarding-foreground">Qual <span className="onboarding-gradient-text">WhatsApp</span> você quer abrir?</h1>
           <p className="text-onboarding-muted text-sm mt-2">
@@ -205,7 +206,7 @@ export function WhatsAppNumberSelector({
                 className="onboarding-row rounded-2xl p-4 flex flex-wrap sm:flex-nowrap items-center gap-3"
               >
                 <div className="onboarding-btn-green w-10 h-10 rounded-full flex items-center justify-center shrink-0">
-                  <MessageSquare className="w-5 h-5" />
+                  <MessageCircle className="w-5 h-5" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-onboarding-foreground font-semibold text-sm truncate">
@@ -220,6 +221,9 @@ export function WhatsAppNumberSelector({
                   )}
                 </div>
                 <div className="flex w-full items-center justify-end gap-2 sm:w-auto sm:shrink-0">
+                  <Button variant="ghost" size="icon" title="Copiar número" aria-label={`Copiar número ${describeNumber(record)}`} className="h-8 w-8 text-onboarding-muted hover:bg-onboarding-border/60" onClick={() => { void navigator.clipboard.writeText(record.meta_display_phone_number || describeNumber(record)).then(() => toast.success("Número copiado."), () => toast.error("Não foi possível copiar o número.")); }}>
+                    <Clipboard className="h-4 w-4" />
+                  </Button>
                   <button
                     type="button"
                     title="Copiar fluxos e templates"
@@ -247,7 +251,7 @@ export function WhatsAppNumberSelector({
                       disabled={busyId === record.id}
                       className="h-9 px-4 rounded-lg onboarding-btn-green text-sm font-semibold flex items-center gap-2 transition disabled:opacity-60"
                     >
-                      {busyId === record.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
+                      {busyId === record.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageCircle className="w-4 h-4" />}
                       Abrir
                     </button>
                   ) : (

@@ -1,29 +1,14 @@
 import { useSiteVideoHls, type SiteVideoKey } from "@/lib/siteVideos";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Film, HelpCircle, Maximize, Minimize, Play, X } from "lucide-react";
+import { ChevronDown, Cloud, Film, Laptop, Maximize, Minimize, Play, QrCode, MessageCircle } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import SmoothVideo from "@/components/media/SmoothVideo";
 import { cn } from "@/lib/utils";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
-import {
-  DEFAULT_CONNECTION_EXPLANATION,
-  welcomeGreeting,
-  writeConnectionHelpClosed,
-  type OnboardingSettings,
-} from "@/lib/onboarding";
+import { DEFAULT_CONNECTION_EXPLANATION, firstName, onboardingVideoKey, onboardingVideoSource, type OnboardingVideoSlot, type OnboardingSettings } from "@/lib/onboarding";
 
-type Props = {
-  userId: string;
-  userName: string;
-  settings: OnboardingSettings | null;
-};
-
-/**
- * As duas áreas ficam lado a lado, cada uma na sua coluna com borda:
- * boas-vindas de um lado e ajuda de conexão do outro.
- * Continua o abre-e-fecha: abrir um lado recolhe o outro, então a tela fica curta.
- */
-type OpenSection = "welcome" | "connection";
+type Props = { userId: string; userName: string; settings: OnboardingSettings | null };
 
 function VideoFrame({ src, label, videoKey, compact = false, onExpand }: { src: string | null; label: string; videoKey: SiteVideoKey; compact?: boolean; onExpand?: () => void }) {
   const hls = useSiteVideoHls(videoKey, src);
@@ -84,79 +69,53 @@ function VideoFrame({ src, label, videoKey, compact = false, onExpand }: { src: 
 }
 
 export function OnboardingWelcome({ userId, userName, settings }: Props) {
-  // Só uma das duas colunas fica aberta; o boas-vindas começa aberto.
-  const [openSection, setOpenSection] = useState<OpenSection>("welcome");
-  const [videoExpanded, setVideoExpanded] = useState(false);
-
-  useEffect(() => {
-    setOpenSection("welcome");
-    setVideoExpanded(false);
-  }, [userId]);
-
-  const setConnectionHelp = (open: boolean) => {
-    setOpenSection(open ? "connection" : "welcome");
-    writeConnectionHelpClosed(window.localStorage, userId, !open);
-  };
-
-  const welcomeOpen = openSection === "welcome";
+  const [welcomeOpen, setWelcomeOpen] = useState(true);
+  const [connectionOpen, setConnectionOpen] = useState(true);
+  const [tutorial, setTutorial] = useState<OnboardingVideoSlot | null>(null);
+  useEffect(() => { setWelcomeOpen(true); setConnectionOpen(true); setTutorial(null); }, [userId]);
+  const name = firstName(userName);
+  const tutorialTitle = tutorial === "connection" ? "Conectar via Coexistência" : "Conectar direto na Cloud API Meta";
 
   return (
     <div className="onboarding-intro mx-auto w-full max-w-5xl">
-      <header className="mb-6 text-center">
-        <p className="mb-2 text-xs font-bold uppercase">Entenda tudo!</p>
-        <h1 className="text-xl font-extrabold sm:text-3xl">{welcomeGreeting(userName)}</h1>
-        <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed">
+      <header className="mb-6 text-center sm:mb-7">
+        <p className="onboarding-eyebrow mx-auto mb-3 w-fit rounded-full px-5 py-1 text-xs font-bold uppercase">Entenda tudo!</p>
+        <h1 className="text-2xl font-extrabold sm:text-4xl">Seja bem-vindo(a){name ? <>, <span className="text-onboarding-accent">{name}!</span></> : "!"}</h1>
+        <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed sm:text-base">
           Assista ao vídeo principal e depois escolha um WhatsApp para acessar suas conversas.
         </p>
       </header>
-      <div className="grid items-start gap-4 md:grid-cols-2 md:gap-5">
-        <section className="onboarding-panel onboarding-panel-welcome" aria-labelledby="onboarding-welcome-title">
-          <Button variant="ghost" type="button" id="onboarding-welcome-title"
-            onClick={() => { setOpenSection("welcome"); if (!welcomeOpen) setVideoExpanded(true); }}
-            aria-controls="welcome-video-content" aria-expanded={welcomeOpen}
-            className="group flex h-auto w-full items-center justify-between gap-3 whitespace-normal px-1 py-1 text-left hover:bg-onboarding-border/30">
-            <span className="flex min-w-0 items-center gap-2 text-sm font-bold">
-              <Play className="h-5 w-5 shrink-0 text-onboarding-accent" aria-hidden="true" />
-              Assista às boas-vindas
-            </span>
-            <ChevronDown className={cn("h-5 w-5 shrink-0 transition-transform", welcomeOpen && "rotate-180")} aria-hidden="true" />
+      <div className="grid items-stretch gap-4 md:grid-cols-2">
+        <section className="onboarding-panel onboarding-panel-welcome flex min-w-0 flex-col" aria-labelledby="onboarding-welcome-title">
+          <Button variant="ghost" id="onboarding-welcome-title" onClick={() => setWelcomeOpen((open) => !open)} aria-expanded={welcomeOpen} aria-controls="welcome-video-content" className="onboarding-panel-heading h-auto w-full justify-between gap-2 whitespace-normal rounded-none px-4 py-3 text-left">
+            <span className="flex items-center gap-2 text-sm font-bold sm:text-base"><Play className="h-5 w-5 shrink-0 fill-current text-onboarding-accent" />Assista às boas-vindas</span>
+            <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", welcomeOpen && "rotate-180")} />
           </Button>
-          {welcomeOpen && (
-            <div id="welcome-video-content" className="mt-3 border-t border-onboarding-border pt-4">
-              <div className={cn("mx-auto w-full transition-[max-width] duration-300 motion-reduce:transition-none", videoExpanded ? "max-w-full" : "max-w-[13rem]")}>
-                <VideoFrame src={settings?.welcome_video_url || null} label="Vídeo principal de boas-vindas" videoKey="onboarding_welcome" compact={!videoExpanded} onExpand={() => setVideoExpanded(true)} />
-                {videoExpanded && (
-                  <Button variant="ghost" size="sm" onClick={() => setVideoExpanded(false)} className="mt-2"><Minimize /> Recolher o vídeo</Button>
-                )}
-              </div>
-            </div>
-          )}
+          {welcomeOpen && <div id="welcome-video-content" className="flex flex-1 items-center justify-center p-4">
+            <div className="w-full max-w-sm"><VideoFrame src={settings?.welcome_video_url || null} label="Vídeo principal de boas-vindas" videoKey="onboarding_welcome" /></div>
+          </div>}
         </section>
-        <section className="onboarding-panel onboarding-panel-help" aria-labelledby="onboarding-connection-title">
-          <Button variant="ghost" type="button" id="onboarding-connection-title"
-            aria-expanded={!welcomeOpen} aria-controls="connection-help-content"
-            onClick={() => setConnectionHelp(welcomeOpen)}
-            className="group flex h-auto w-full items-center justify-between gap-3 whitespace-normal px-1 py-1 text-left hover:bg-onboarding-border/30">
-            <span className="flex min-w-0 items-center gap-2 text-sm font-bold">
-              <HelpCircle className="h-5 w-5 shrink-0 text-onboarding-accent" aria-hidden="true" />
-              <span>Saiba como conectar seu número!</span>
-              <span aria-hidden="true" className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-destructive text-destructive-foreground">
-                <Play className="h-3 w-3 fill-current" />
-              </span>
-            </span>
-            <ChevronDown className={cn("h-5 w-5 shrink-0 transition-transform", !welcomeOpen && "rotate-180")} aria-hidden="true" />
+        <section className="onboarding-panel onboarding-panel-help flex min-w-0 flex-col" aria-labelledby="onboarding-connection-title">
+          <Button variant="ghost" id="onboarding-connection-title" onClick={() => setConnectionOpen((open) => !open)} aria-expanded={connectionOpen} aria-controls="connection-help-content" className="onboarding-panel-heading h-auto w-full justify-between gap-2 whitespace-normal rounded-none px-4 py-3 text-left">
+            <span className="flex min-w-0 items-center gap-2 text-sm font-bold sm:text-base"><MessageCircle className="h-5 w-5 shrink-0 text-onboarding-accent" /><span>Saiba como conectar seu número!</span><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-destructive text-destructive-foreground"><Play className="h-3 w-3 fill-current" /></span></span>
+            <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", connectionOpen && "rotate-180")} />
           </Button>
-          {!welcomeOpen && (
-            <div id="connection-help-content" className="mt-3 space-y-4 border-t border-onboarding-border pt-4">
-              <VideoFrame src={settings?.connection_video_url || null} label="Vídeo explicando como conectar um número" videoKey="onboarding_connection" />
-              <p className="whitespace-pre-wrap text-sm leading-relaxed">{settings?.connection_explanation || DEFAULT_CONNECTION_EXPLANATION}</p>
-              <Button variant="link" size="sm" type="button" onClick={() => setConnectionHelp(false)} className="ml-auto flex h-auto items-center gap-1.5 text-xs font-semibold underline underline-offset-4">
-                <X className="h-3.5 w-3.5" aria-hidden="true" /> Fechar e manter fechado
-              </Button>
-            </div>
-          )}
+          {connectionOpen && <div id="connection-help-content" className="grid flex-1 grid-cols-2 gap-3 p-4 max-[359px]:grid-cols-1">
+            {(["connection", "cloud_api"] as const).map((slot) => <article key={slot} className="onboarding-tutorial flex min-w-0 flex-col items-center justify-between gap-3 rounded-lg border border-onboarding-border p-3 text-center">
+              {slot === "connection" ? <div className="relative flex h-14 w-16 items-center justify-center text-onboarding-accent"><Laptop className="absolute h-14 w-16" /><QrCode className="mb-1 h-6 w-6" /></div> : <div className="relative flex h-14 w-16 items-center justify-center text-onboarding-accent"><Cloud className="h-14 w-16" /><span className="onboarding-meta-symbol absolute text-3xl font-semibold" aria-hidden="true">∞</span></div>}
+              <h2 className="flex flex-1 items-center text-sm font-bold leading-snug">{slot === "connection" ? "Conectar via Coexistência" : "Conectar direto na Cloud API Meta"}</h2>
+              <Button variant="outline" className="onboarding-tutorial-button h-8 w-full gap-1 rounded-full px-2 text-xs font-bold" onClick={() => setTutorial(slot)} aria-label={`Ver tutorial ${slot === "connection" ? "de Coexistência" : "da Cloud API Meta"}`}><Play className="h-3 w-3 shrink-0 fill-current" />Ver Tutorial</Button>
+            </article>)}
+          </div>}
         </section>
       </div>
+      <Dialog open={tutorial !== null} onOpenChange={(open) => { if (!open) setTutorial(null); }}>
+        <DialogContent className="onboarding-intro max-h-[90dvh] overflow-y-auto border-onboarding-border bg-onboarding-surface sm:max-w-3xl">
+          <DialogHeader><DialogTitle>{tutorialTitle}</DialogTitle><DialogDescription className="text-onboarding-foreground">Tutorial de conexão do WhatsApp</DialogDescription></DialogHeader>
+          {tutorial && <VideoFrame key={tutorial} src={onboardingVideoSource(settings, tutorial)} label={tutorialTitle} videoKey={onboardingVideoKey(tutorial)} />}
+          {tutorial === "connection" && <p className="whitespace-pre-wrap text-sm leading-relaxed">{settings?.connection_explanation || DEFAULT_CONNECTION_EXPLANATION}</p>}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

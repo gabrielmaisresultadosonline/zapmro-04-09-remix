@@ -1,3 +1,4 @@
+import { isOnboardingVideoSlot, onboardingVideoKey } from "../_shared/onboarding-videos.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import {
@@ -207,7 +208,7 @@ serve(async (req) => {
 
     if (action === "onboarding_video_prepare_upload") {
       const slot = String(body.slot || "");
-      if (slot !== "welcome" && slot !== "connection") {
+      if (!isOnboardingVideoSlot(slot)) {
         return json({ success: false, error: "Espaço de vídeo inválido." }, 400);
       }
       const fileName = String(body.fileName || "").trim();
@@ -227,7 +228,7 @@ serve(async (req) => {
 
     if (action === "onboarding_video_save") {
       const slot = String(body.slot || "");
-      if (slot !== "welcome" && slot !== "connection") {
+      if (!isOnboardingVideoSlot(slot)) {
         return json({ success: false, error: "Espaço de vídeo inválido." }, 400);
       }
       const path = String(body.path || "");
@@ -266,7 +267,7 @@ serve(async (req) => {
         .select("*")
         .single();
       if (error) return json({ success: false, error: error.message }, 500);
-      await queueSiteVideoTranscode(supabase, `onboarding_${slot}`, videoUrl);
+      await queueSiteVideoTranscode(supabase, onboardingVideoKey(slot), videoUrl);
       return json({ success: true, settings });
     }
 

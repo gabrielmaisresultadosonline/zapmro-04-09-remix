@@ -6,7 +6,6 @@ import { cn } from "@/lib/utils";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import {
   DEFAULT_CONNECTION_EXPLANATION,
-  readConnectionHelpClosed,
   welcomeGreeting,
   writeConnectionHelpClosed,
   type OnboardingSettings,
@@ -44,12 +43,11 @@ function VideoFrame({ src, label, videoKey }: { src: string | null; label: strin
 }
 
 export function OnboardingWelcome({ userId, userName, settings }: Props) {
-  const [helpOpen, setHelpOpen] = useState(
-    () => !readConnectionHelpClosed(window.localStorage, userId),
-  );
+  // A cascata sempre começa fechada; a pessoa abre quando precisar.
+  const [helpOpen, setHelpOpen] = useState(false);
 
   useEffect(() => {
-    setHelpOpen(!readConnectionHelpClosed(window.localStorage, userId));
+    setHelpOpen(false);
   }, [userId]);
 
   const setConnectionHelp = (open: boolean) => {
@@ -69,7 +67,7 @@ export function OnboardingWelcome({ userId, userName, settings }: Props) {
         <p className="mx-auto mt-2 max-w-2xl text-sm leading-relaxed text-onboarding-muted">
           Assista ao vídeo principal e depois escolha um WhatsApp para acessar suas conversas.
         </p>
-        <div className="mt-4">
+        <div className="mx-auto mt-4 w-full max-w-xl">
           <VideoFrame src={settings?.welcome_video_url || null} label="Vídeo principal de boas-vindas" videoKey="onboarding_welcome" />
         </div>
       </section>

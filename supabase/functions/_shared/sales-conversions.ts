@@ -304,6 +304,22 @@ export async function handleSalesConversionsAction(supabase: any, userId: string
     if (error) throw error;
     return { status: 200, body: { success: true, settings: { ...publicSettings({ ...(current || {}), ...row, access_token: accessToken }), numberWabaId: autoWaba } } };
   }
+  if (action === 'listMetaConversionEvents') {
+    const whatsappNumberId = UUID.parse(params.whatsappNumberId);
+    await assertOwnedNumber(supabase, userId, whatsappNumberId);
+    const status = z.enum(['all', 'sent', 'failed', 'pending', 'not_eligible', 'processing']).default('all').parse(params.status || 'all');
+    let query = supabase.from('crm_sales').select('*').eq('user_id', userId).eq('whatsapp_number_id', whatsappNumberId).order('created_at', { ascending: false }).limit(200);
+    if (status !== 'all') query = query.eq('meta_status', status);
+    const { data: sales, error } = await query;
+    if (error) throw error;
+    const ids = [...new Set((sales || []).map((row: any) => row.contact_id).filter(Boolean))];
+    const { data: contacts } = ids.length
+      ? await supabase.from('crm_contacts').select('id, name, wa_id').eq('user_id', userId).in('id', ids)
+      : { data: [] };
+    const byId = new Map<string, any>((contacts || []).map((c: any) => [c.id, c]));
+    const events = (sales || []).map((row: any) => ({ ...publicSale(row), contact_name: byId.get(row.contact_id)?.name || null, contact_wa_id: byId.get(row.contact_id)?.wa_id || null }));
+    return { status: 200, body: { success: true, events } };
+  }
   if (action === 'linkMetaDatasetToWaba') {
     // A Meta só aceita compras do WhatsApp no Dataset associado à WABA; POST /{waba}/dataset devolve o existente ou cria um.
     const whatsappNumberId = UUID.parse(params.whatsappNumberId);
@@ -352,4 +368,4 @@ export async function handleSalesConversionsAction(supabase: any, userId: string
   return null;
 }
 
-export const SALES_CONVERSION_ACTIONS = ['getMetaConversionSettings', 'getContactSales', 'setContactCommercialStatus', 'confirmContactSale', 'retryContactSaleConversion', 'saveMetaConversionSettings', 'testMetaConversionConnection', 'linkMetaDatasetToWaba'];
+export const SALES_CONVERSION_ACTIONS = ['getMetaConversionSettings', 'getContactSales', 'setContactCommercialStatus', 'confirmContactSale', 'retryContactSaleConversion', 'saveMetaConversionSettings', 'testMetaConversionConnection', 'linkMetaDatasetToWaba', 'listMetaConversionEvents'];

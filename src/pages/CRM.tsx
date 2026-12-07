@@ -150,6 +150,8 @@ import MediaDedupeScanOverlay from "@/components/crm/MediaDedupeScanOverlay";
 import ConversationStorageSettings from "@/components/crm/ConversationStorageSettings";
 import ContactSalesPanel from "@/components/crm/ContactSalesPanel";
 import MetaConversionSettings from "@/components/crm/MetaConversionSettings";
+import MetaConversionHistory from "@/components/crm/MetaConversionHistory";
+import { sortAndFilterContactList, type ContactListOrder, type ContactListPeriod } from "@/lib/contactListSort";
 import { clearConversationHistory } from "@/lib/conversationArchive";
 import { uploadDedupedMedia, deleteMediaUrlsIfUnused, collectStorageUrls } from "@/lib/mediaStorage";
 
@@ -912,6 +914,8 @@ const CRM = () => {
   // para "Todos"; ao clicar em uma etiqueta, o campo é limpo.
   const [conversationSearch, setConversationSearch] = useState('');
   const [sourceFilter, setSourceFilter] = useState('all');
+  const [contactListOrder, setContactListOrder] = useState<ContactListOrder>('recent_saved');
+  const [contactListPeriod, setContactListPeriod] = useState<ContactListPeriod>('all');
   // Bulk-rename dialog state (nomear em massa os contatos "Sem Nome")
   const [bulkNameOpen, setBulkNameOpen] = useState(false);
   const [bulkNamePrefix, setBulkNamePrefix] = useState('Contato');
@@ -9925,7 +9929,19 @@ const CRM = () => {
                             </div>
                           );
                         })()}
-                        <div className="flex gap-1 w-full sm:w-auto">
+                        <div className="flex gap-2 w-full sm:w-auto">
+                          <select aria-label="Ordenar contatos" value={contactListOrder} onChange={(e) => setContactListOrder(e.target.value as ContactListOrder)} className="h-8 flex-1 sm:flex-none rounded-lg border bg-background px-2 text-[11px] font-semibold">
+                            <option value="recent_saved">Últimos salvos</option>
+                            <option value="oldest_saved">Mais antigos</option>
+                            <option value="last_interaction">Última interação</option>
+                            <option value="name">Nome (A–Z)</option>
+                          </select>
+                          <select aria-label="Período em que foi salvo" value={contactListPeriod} onChange={(e) => setContactListPeriod(e.target.value as ContactListPeriod)} className="h-8 flex-1 sm:flex-none rounded-lg border bg-background px-2 text-[11px] font-semibold">
+                            <option value="all">Salvos: qualquer data</option>
+                            <option value="today">Salvos hoje</option>
+                            <option value="7d">Últimos 7 dias</option>
+                            <option value="30d">Últimos 30 dias</option>
+                          </select>
                         </div>
                       </div>
                     </div>
@@ -9934,7 +9950,7 @@ const CRM = () => {
                       {/* Mobile view of contacts as cards */}
                       <div className="md:hidden divide-y divide-border">
                         {(() => {
-                          const filtered = contacts.filter(c => {
+                          const filtered = sortAndFilterContactList(contacts.filter(c => {
                             const matchesSearch = contactListSearch === 'all' || 
                               c.name?.toLowerCase().includes(contactListSearch.toLowerCase()) || 
                               c.wa_id?.includes(contactListSearch);
@@ -9950,7 +9966,7 @@ const CRM = () => {
                                     ? (c.source_type !== 'imported' && c.source_type !== 'google')
                                     : c.source_type === sourceFilter;
                             return matchesSearch && matchesSource;
-                          });
+                          }), contactListOrder, contactListPeriod);
                           
                           const isSearching = contactListSearch !== 'all';
                           const displayContacts = (showAllContacts || isSearching) ? filtered : filtered.slice(0, 10);
@@ -10034,7 +10050,7 @@ const CRM = () => {
                         </thead>
                         <tbody className="divide-y">
                           {(() => {
-                            const filtered = contacts.filter(c => {
+                            const filtered = sortAndFilterContactList(contacts.filter(c => {
                               const matchesSearch = contactListSearch === 'all' || 
                                 c.name?.toLowerCase().includes(contactListSearch.toLowerCase()) || 
                                 c.wa_id?.includes(contactListSearch);
@@ -10050,7 +10066,7 @@ const CRM = () => {
                                       ? (c.source_type !== 'imported' && c.source_type !== 'google')
                                       : c.source_type === sourceFilter;
                               return matchesSearch && matchesSource;
-                            });
+                            }), contactListOrder, contactListPeriod);
                             
                             const totalFiltered = filtered.length;
                             const isSearching = contactListSearch !== 'all';
@@ -10686,7 +10702,14 @@ const CRM = () => {
                           </div>
                         </AccordionTrigger>
                         <AccordionContent className="px-6 pb-6 pt-4 border-t">
-                          <MetaConversionSettings whatsappNumberId={activeNumberId} numberLabel={metaSettings.meta_display_phone_number} />
+                          <Tabs defaultValue="config" className="w-full">
+                            <TabsList className="mb-4 grid w-full grid-cols-2">
+                              <TabsTrigger value="config">Configuração</TabsTrigger>
+                              <TabsTrigger value="history">Histórico de eventos</TabsTrigger>
+                            </TabsList>
+                            <TabsContent value="config"><MetaConversionSettings whatsappNumberId={activeNumberId} numberLabel={metaSettings.meta_display_phone_number} /></TabsContent>
+                            <TabsContent value="history"><MetaConversionHistory whatsappNumberId={activeNumberId} /></TabsContent>
+                          </Tabs>
                         </AccordionContent>
                       </AccordionItem>
 

@@ -1,3 +1,4 @@
+import { functionError } from '@/lib/functionError';
 import { useCallback, useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -32,7 +33,7 @@ export function MetaConversionHistory({ whatsappNumberId }: { whatsappNumberId: 
     setLoading(true);
     try {
       const { data, error } = await supabase.functions.invoke('meta-whatsapp-crm', { body: { action: 'listMetaConversionEvents', whatsappNumberId, status } });
-      if (error) throw error;
+      if (error) throw await functionError(error);
       if (!data?.success) throw new Error(data?.error || 'Não foi possível carregar o histórico.');
       setEvents(data.events || []);
     } catch (error: any) {
@@ -46,7 +47,7 @@ export function MetaConversionHistory({ whatsappNumberId }: { whatsappNumberId: 
     setRetrying(saleId);
     try {
       const { data, error } = await supabase.functions.invoke('meta-whatsapp-crm', { body: { action: 'retryContactSaleConversion', saleId } });
-      if (error) throw error;
+      if (error) throw await functionError(error);
       if (!data?.success) throw new Error(data?.error || 'Falha ao reenviar.');
       const sale = data.sale;
       if (sale?.meta_status === 'sent') toast({ title: 'Compra enviada à Meta' });

@@ -1,3 +1,4 @@
+import { functionError } from '@/lib/functionError';
 import { useCallback, useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -56,7 +57,7 @@ export function ContactSalesPanel({ contactId, onSummaryChange }: { contactId: s
     setLoading(true);
     try {
       const { data, error } = await supabase.functions.invoke('meta-whatsapp-crm', { body: { action: 'getContactSales', contactId } });
-      if (error) throw error;
+      if (error) throw await functionError(error);
       if (!data?.success) throw new Error(data?.error || 'Não foi possível carregar a venda.');
       applySummary(data.summary);
     } catch (error: any) {
@@ -81,7 +82,7 @@ export function ContactSalesPanel({ contactId, onSummaryChange }: { contactId: s
     setSavingStatus(true);
     try {
       const { data, error } = await supabase.functions.invoke('meta-whatsapp-crm', { body: { action: 'setContactCommercialStatus', contactId, status } });
-      if (error) throw error;
+      if (error) throw await functionError(error);
       if (!data?.success) throw new Error(data?.error || 'Não foi possível alterar o status.');
       applySummary(data.summary);
       toast({ title: 'Status da venda atualizado' });
@@ -103,7 +104,7 @@ export function ContactSalesPanel({ contactId, onSummaryChange }: { contactId: s
       const { data, error } = await supabase.functions.invoke('meta-whatsapp-crm', {
         body: { action: 'confirmContactSale', contactId, saleId, amount, purchasedAt: new Date(purchasedAt).toISOString(), notes },
       });
-      if (error) throw error;
+      if (error) throw await functionError(error);
       if (!data?.success) throw new Error(data?.error || 'Não foi possível confirmar a venda.');
       applySummary(data.summary);
       setConfirmOpen(false);
@@ -124,7 +125,7 @@ export function ContactSalesPanel({ contactId, onSummaryChange }: { contactId: s
     setRetrying(true);
     try {
       const { data, error } = await supabase.functions.invoke('meta-whatsapp-crm', { body: { action: 'retryContactSaleConversion', saleId: summary.currentSale.id } });
-      if (error) throw error;
+      if (error) throw await functionError(error);
       if (!data?.success) throw new Error(data?.error || 'Não foi possível reprocessar.');
       applySummary(data.summary);
       toast({ title: metaLabel(data.sale), description: data.sale?.meta_status === 'sent' ? 'Resposta positiva registrada.' : data.sale?.meta_error || undefined, variant: data.sale?.meta_status === 'failed' ? 'destructive' : 'default' });

@@ -1,3 +1,4 @@
+import { functionError } from '@/lib/functionError';
 import { useEffect, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -27,7 +28,7 @@ export function MetaConversionSettings({ whatsappNumberId, numberLabel }: { what
     (async () => {
       try {
         const { data, error } = await supabase.functions.invoke('meta-whatsapp-crm', { body: { action: 'getMetaConversionSettings', whatsappNumberId } });
-        if (error) throw error;
+        if (error) throw await functionError(error);
         if (!data?.success) throw new Error(data?.error || 'Não foi possível carregar a integração.');
         if (active) setSettings({ ...EMPTY, ...data.settings });
       } catch (error: any) {
@@ -43,7 +44,7 @@ export function MetaConversionSettings({ whatsappNumberId, numberLabel }: { what
       const { data, error } = await supabase.functions.invoke('meta-whatsapp-crm', {
         body: { action: 'saveMetaConversionSettings', whatsappNumberId, settings: { datasetId: settings.datasetId || null, wabaId: settings.wabaId || null, graphApiVersion: settings.graphApiVersion, enabled: settings.enabled, accessToken } },
       });
-      if (error) throw error;
+      if (error) throw await functionError(error);
       if (!data?.success) throw new Error(data?.error || 'Não foi possível salvar.');
       setSettings({ ...EMPTY, ...data.settings });
       setAccessToken('');
@@ -59,7 +60,7 @@ export function MetaConversionSettings({ whatsappNumberId, numberLabel }: { what
     setTesting(true);
     try {
       const { data, error } = await supabase.functions.invoke('meta-whatsapp-crm', { body: { action: 'testMetaConversionConnection', whatsappNumberId } });
-      if (error) throw error;
+      if (error) throw await functionError(error);
       if (!data?.success) throw new Error(data?.error || 'A conexão falhou.');
       setSettings((previous: any) => ({ ...previous, ...(data.datasetId ? { datasetId: data.datasetId } : {}), lastTestStatus: 'connected', lastTestError: null, lastTestedAt: new Date().toISOString() }));
       toast({ title: 'Conexão confirmada', description: data.message });
@@ -74,11 +75,12 @@ export function MetaConversionSettings({ whatsappNumberId, numberLabel }: { what
     setLinking(true);
     try {
       const { data, error } = await supabase.functions.invoke('meta-whatsapp-crm', { body: { action: 'linkMetaDatasetToWaba', whatsappNumberId } });
-      if (error) throw error;
+      if (error) throw await functionError(error);
       if (!data?.success) throw new Error(data?.error || 'A Meta não devolveu o Pixel do WhatsApp.');
       setSettings((previous: any) => ({ ...previous, ...data.settings }));
       toast({ title: 'Pixel do WhatsApp configurado', description: `Pixel ${data.settings.datasetId} ligado à conta WhatsApp deste número. Use "Reenviar" na venda com falha.` });
     } catch (error: any) {
+      setSettings((previous: any) => ({ ...previous, lastTestStatus: 'failed', lastTestError: error?.message || String(error) }));
       toast({ title: 'Não foi possível buscar o Pixel do WhatsApp', description: error?.message || String(error), variant: 'destructive' });
     } finally { setLinking(false); }
   };

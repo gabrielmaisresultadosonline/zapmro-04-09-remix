@@ -123,7 +123,7 @@ export function MetaConversionSettings({ whatsappNumberId, numberLabel }: { what
       </div>
       <div className="space-y-2 rounded-xl border border-primary/40 bg-primary/5 p-3">
         <p className="text-xs leading-relaxed"><strong>Apareceu "o conjunto de dados não tem uma conta do WhatsApp Business associada"?</strong> Clique abaixo: o CRM pede à Meta o Pixel ligado à conta WhatsApp deste número (se não existir, a Meta cria um) e já salva ele aqui. Precisa do token salvo antes.</p>
-        <Button type="button" variant="secondary" onClick={linkWaba} disabled={linking || saving || testing || !settings.hasAccessToken || accessToken.length > 0} className="w-full">{linking ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCcw className="mr-2 h-4 w-4" />}Buscar Pixel ligado ao WhatsApp automaticamente</Button>
+        <Button type="button" variant="secondary" onClick={linkWaba} disabled={linking || saving || testing || accessToken.length > 0} className="w-full">{linking ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCcw className="mr-2 h-4 w-4" />}Buscar Pixel ligado ao WhatsApp automaticamente</Button>
       </div>
       <p className="text-[11px] leading-relaxed text-muted-foreground">O teste pede à Meta o Pixel ligado à conta WhatsApp deste número e, se for diferente, já salva o certo. Ele não cria uma compra de teste.</p>
     </div>

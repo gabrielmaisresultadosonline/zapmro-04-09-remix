@@ -331,7 +331,8 @@ export async function handleSalesConversionsAction(supabase: any, userId: string
     const autoWaba = await numberWabaId(supabase, userId, whatsappNumberId);
     if (autoWaba) parsed.wabaId = autoWaba;
     if (parsed.enabled && !parsed.wabaId) throw new Error('Este número ainda não tem a conta WhatsApp Business identificada. Reconecte o número e tente de novo.');
-    if (parsed.enabled && (!parsed.datasetId || !accessToken)) throw new Error('Para ativar, informe o Pixel ID e o token de acesso.');
+    const hasNumberToken = Boolean(await numberAccessToken(supabase, userId, whatsappNumberId));
+    if (parsed.enabled && (!parsed.datasetId || (!accessToken && !hasNumberToken))) throw new Error('Para ativar, informe o Pixel ID e o token de acesso.');
     const row = {
       user_id: userId, whatsapp_number_id: whatsappNumberId, dataset_id: parsed.datasetId || null, waba_id: parsed.wabaId || null,
       graph_api_version: parsed.graphApiVersion, enabled: parsed.enabled,

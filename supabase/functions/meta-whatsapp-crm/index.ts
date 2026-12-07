@@ -5532,7 +5532,7 @@ async function handleInternalSendMessage(supabase: any, phoneNumberId: string, a
     if (media.type === 'video') {
       console.log('[MEDIA-VIDEO] Enviando vídeo por upload oficial da Meta e mensagem por media_id, não por link direto.');
     }
-    if (media.type === 'audio' && vpsTranscoderUrl) {
+    if (media.type === 'audio' && vpsTranscoderUrl && params.sendAsAudioFile !== true) {
       console.log(`[AUDIO-VPS] Usando Transcoder para enviar como gravado: ${vpsTranscoderUrl}`);
       try {
         const vpsUrl = vpsTranscoderUrl.replace(/\/$/, '');

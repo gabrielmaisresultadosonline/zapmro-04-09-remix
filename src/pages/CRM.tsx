@@ -4513,7 +4513,9 @@ const CRM = () => {
 
   const handleSendMedia = async (file: File | Blob, type: 'audio' | 'video' | 'image' | 'document', isVoice = false, previewUrl?: string) => {
     // IMPORTANTE: Se for áudio gravado aqui, isVoice deve ser true para que a Edge Function use o payload de voz da Meta
-    const actuallyIsVoice = isVoice || type === 'audio';
+    // Arquivo de áudio escolhido (MP3, M4A, AAC, AMR) vai como arquivo normal, sem conversão.
+    const keepAudioFile = type === 'audio' && !isVoice && file instanceof File && /\.(mp3|m4a|aac|amr)$/i.test(file.name);
+    const actuallyIsVoice = type === 'audio' && !keepAudioFile;
     
     if (!selectedContact || isSending(selectedContact.id)) {
       console.warn('[CRM][sendMedia] abort: no contact or already sending', { hasContact: !!selectedContact, sending: selectedContact ? isSending(selectedContact.id) : false });
@@ -4615,7 +4617,7 @@ const CRM = () => {
         await updateContactStatus(targetContactId, { ai_active: false });
       }
 
-      const isAudio = type === 'audio';
+      const isAudio = type === 'audio' && !keepAudioFile;
       setMediaUploadProgress(prev => ({ ...prev, [targetContactId]: 10 }));
 
       // Todo áudio (arquivo OU gravado no microfone, que sai em 16 kHz ou webm)
@@ -4696,7 +4698,7 @@ const CRM = () => {
       }
       setMediaUploadProgress(prev => ({ ...prev, [targetContactId]: 80 }));
 
-      if (type === 'audio' && metaSettings.vps_transcoder_url && metaSettings.vps_status !== 'offline') {
+      if (isAudio && metaSettings.vps_transcoder_url && metaSettings.vps_status !== 'offline') {
         console.log('[CRM][sendMedia][VPS] Tentando envio via VPS Transcoder', { url: metaSettings.vps_transcoder_url, to: targetWaId });
         let vpsResult: any = null;
         try {
@@ -4762,8 +4764,9 @@ const CRM = () => {
           fileName: originalFileName,
           mimeType: contentType,
           metadata: { fileName: originalFileName, mime_type: contentType },
-          isVoice: type === 'audio',
-          skipLocalSave: type === 'audio' ? true : undefined,
+          isVoice: isAudio,
+          sendAsAudioFile: keepAudioFile || undefined,
+          skipLocalSave: isAudio ? true : undefined,
           meta_phone_number_id: metaSettings.meta_phone_number_id,
           meta_access_token: metaSettings.meta_access_token
         },
@@ -4781,7 +4784,7 @@ const CRM = () => {
       if (selectedContactRef.current?.id === targetContactId) {
         setChatMessages(prev => prev.filter(m => m.id !== optimisticMessage.id));
       }
-      if (type === 'audio') {
+      if (isAudio) {
         const metaMsgId = data?.messageId || data?.messages?.[0]?.id || data?.result?.messages?.[0]?.id || null;
         await updatePersistedAudio('accepted', 'standard_send', metaMsgId);
       }
@@ -4899,7 +4902,7 @@ const CRM = () => {
     const files = Array.from(e.target.files || []);
     if (!files.length || !uploadType) return;
 
-    const isVoice = uploadType === 'audio';
+    const isVoice = false;
     for (const file of files) {
       // Auto-detect per-file type when user picked "all" (image/video/document)
       let typeForFile: 'image' | 'video' | 'audio' | 'document' = uploadType;

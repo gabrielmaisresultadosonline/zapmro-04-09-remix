@@ -69,6 +69,20 @@ export function MetaConversionSettings({ whatsappNumberId, numberLabel }: { what
     } finally { setTesting(false); }
   };
 
+  const [linking, setLinking] = useState(false);
+  const linkWaba = async () => {
+    setLinking(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('meta-whatsapp-crm', { body: { action: 'linkMetaDatasetToWaba', whatsappNumberId } });
+      if (error) throw error;
+      if (!data?.success) throw new Error(data?.error || 'A Meta não devolveu o Pixel do WhatsApp.');
+      setSettings((previous: any) => ({ ...previous, ...data.settings }));
+      toast({ title: 'Pixel do WhatsApp configurado', description: `Pixel ${data.settings.datasetId} ligado à conta WhatsApp deste número. Use "Reenviar" na venda com falha.` });
+    } catch (error: any) {
+      toast({ title: 'Não foi possível buscar o Pixel do WhatsApp', description: error?.message || String(error), variant: 'destructive' });
+    } finally { setLinking(false); }
+  };
+
   if (!whatsappNumberId) return <Alert>Selecione um número de WhatsApp para configurar sua própria integração.</Alert>;
   if (loading) return <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando integração...</div>;
 
@@ -106,6 +120,10 @@ export function MetaConversionSettings({ whatsappNumberId, numberLabel }: { what
       <div className="flex flex-col gap-2 sm:flex-row">
         <Button type="button" onClick={save} disabled={saving || testing} className="flex-1">{saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Salvar integração</Button>
         <Button type="button" variant="outline" onClick={test} disabled={saving || testing || accessToken.length > 0} title={accessToken ? 'Salve o novo token antes de testar' : undefined} className="flex-1">{testing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : settings.lastTestStatus === 'connected' ? <CheckCircle2 className="mr-2 h-4 w-4" /> : <RefreshCcw className="mr-2 h-4 w-4" />}Testar conexão</Button>
+      </div>
+      <div className="space-y-2 rounded-xl border border-primary/40 bg-primary/5 p-3">
+        <p className="text-xs leading-relaxed"><strong>Apareceu "o conjunto de dados não tem uma conta do WhatsApp Business associada"?</strong> Clique abaixo: o CRM pede à Meta o Pixel ligado à conta WhatsApp deste número (se não existir, a Meta cria um) e já salva ele aqui. Precisa do token salvo antes.</p>
+        <Button type="button" variant="secondary" onClick={linkWaba} disabled={linking || saving || testing || !settings.hasAccessToken || accessToken.length > 0} className="w-full">{linking ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCcw className="mr-2 h-4 w-4" />}Buscar Pixel ligado ao WhatsApp automaticamente</Button>
       </div>
       <p className="text-[11px] leading-relaxed text-muted-foreground">O teste confirma somente o acesso ao Dataset; ele não cria uma compra de teste. O primeiro evento real confirma a permissão de envio.</p>
     </div>

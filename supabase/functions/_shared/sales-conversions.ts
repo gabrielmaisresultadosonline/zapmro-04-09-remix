@@ -276,6 +276,25 @@ export async function handleSalesConversionsAction(supabase: any, userId: string
     if (error) throw error;
     return { status: 200, body: { success: true, settings: { ...publicSettings({ ...(current || {}), ...row, access_token: accessToken }), numberWabaId: autoWaba } } };
   }
+  if (action === 'linkMetaDatasetToWaba') {
+    // A Meta só aceita compras do WhatsApp no Dataset associado à WABA; POST /{waba}/dataset devolve o existente ou cria um.
+    const whatsappNumberId = UUID.parse(params.whatsappNumberId);
+    await assertOwnedNumber(supabase, userId, whatsappNumberId);
+    const config = await getSettings(supabase, userId, whatsappNumberId);
+    const wabaId = (await numberWabaId(supabase, userId, whatsappNumberId)) || config?.waba_id;
+    if (!config?.id || !config?.access_token) throw new Error('Salve o token deste número antes de buscar o Pixel do WhatsApp.');
+    if (!wabaId) throw new Error('Este número ainda não tem a conta WhatsApp Business identificada. Reconecte o número.');
+    const response = await fetchImpl(`https://graph.facebook.com/${config.graph_api_version || 'v25.0'}/${wabaId}/dataset`, {
+      method: 'POST', headers: { Authorization: `Bearer ${config.access_token}` }, signal: AbortSignal.timeout(20_000),
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok || !payload?.id) throw new Error(metaError(payload, `A Meta não devolveu o Pixel do WhatsApp (HTTP ${response.status}).`));
+    const datasetId = String(payload.id);
+    const update = { dataset_id: datasetId, waba_id: wabaId, last_test_status: 'connected', last_test_error: null, last_tested_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+    const { error } = await supabase.from('crm_meta_conversion_settings').update(update).eq('id', config.id).eq('user_id', userId);
+    if (error) throw error;
+    return { status: 200, body: { success: true, settings: { ...publicSettings({ ...config, ...update }), numberWabaId: wabaId }, previousDatasetId: config.dataset_id || null } };
+  }
   if (action === 'testMetaConversionConnection') {
     const whatsappNumberId = UUID.parse(params.whatsappNumberId);
     await assertOwnedNumber(supabase, userId, whatsappNumberId);
@@ -299,4 +318,4 @@ export async function handleSalesConversionsAction(supabase: any, userId: string
   return null;
 }
 
-export const SALES_CONVERSION_ACTIONS = ['getMetaConversionSettings', 'getContactSales', 'setContactCommercialStatus', 'confirmContactSale', 'retryContactSaleConversion', 'saveMetaConversionSettings', 'testMetaConversionConnection'];
+export const SALES_CONVERSION_ACTIONS = ['getMetaConversionSettings', 'getContactSales', 'setContactCommercialStatus', 'confirmContactSale', 'retryContactSaleConversion', 'saveMetaConversionSettings', 'testMetaConversionConnection', 'linkMetaDatasetToWaba'];

@@ -335,7 +335,13 @@ export async function handleSalesConversionsAction(supabase: any, userId: string
         headers: { Authorization: `Bearer ${config.access_token}` }, signal: AbortSignal.timeout(20_000),
       });
       const payload = await response.json().catch(() => null);
-      if (response.ok && payload?.id) status = 'connected';
+      if (response.ok && payload?.id) {
+        // Acessar o Pixel não basta: a compra do WhatsApp só é aceita no Dataset ligado à WABA deste número.
+        const wabaId = (await numberWabaId(supabase, userId, whatsappNumberId)) || config.waba_id;
+        const linked = wabaId ? await resolveWabaDataset(fetchImpl, config.graph_api_version || 'v25.0', wabaId, config.access_token) : null;
+        if (linked && linked !== String(config.dataset_id)) message = `Este Pixel não está ligado à conta WhatsApp deste número. O Pixel do WhatsApp é ${linked}; clique em "Buscar Pixel ligado ao WhatsApp automaticamente".`;
+        else status = 'connected';
+      }
       else message = metaError(payload, `Não foi possível acessar o Dataset (HTTP ${response.status}).`);
     } catch (error: any) {
       message = String(error?.message || 'Falha de comunicação com a Meta.').slice(0, 700);

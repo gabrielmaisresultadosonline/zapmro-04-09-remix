@@ -131,7 +131,7 @@ async function numberAccessToken(supabase: any, userId: string, whatsappNumberId
   return data?.meta_access_token ? String(data.meta_access_token) : null;
 }
 
-/** Token colado nos Ajustes primeiro; depois o token do próprio número conectado (mesmo cadastro e número). */
+/** Token do número conectado (salvo ao conectar o WhatsApp) primeiro; o token colado nos Ajustes é só alternativa opcional. */
 export function candidateTokens(...tokens: Array<string | null | undefined>) {
   return [...new Set(tokens.map((t) => String(t || '').trim()).filter(Boolean))];
 }
@@ -145,7 +145,7 @@ export function isPermissionError(body: any) {
   return code === 10 || code === 190 || (code >= 200 && code < 300) || (code === 100 && text.includes('permission'));
 }
 
-const PERMISSION_HELP = 'O token não tem permissão para a conta WhatsApp deste número. O token gerado no Pixel (API de Conversões) só serve para o site. Gere um token de Usuário do sistema no Gerenciador de Negócios com a conta WhatsApp e o Pixel como ativos e as permissões whatsapp_business_management e whatsapp_business_manage_events, ou reconecte o número para o CRM usar o token dele.';
+const PERMISSION_HELP = 'O token não tem permissão para a conta WhatsApp deste número. O token gerado no Pixel (API de Conversões) só serve para o site. Gere um token de Usuário do sistema no Gerenciador de Negócios com a conta WhatsApp e o Pixel como ativos e as permissões whatsapp_business_management e whatsapp_business_manage_events, ou reconecte o número dando essa permissão.';
 
 async function assertOwnedNumber(supabase: any, userId: string, whatsappNumberId: string) {
   const { data, error } = await supabase.from('crm_whatsapp_numbers').select('id').eq('id', whatsappNumberId).eq('user_id', userId).maybeSingle();
@@ -215,7 +215,7 @@ export async function sendSaleConversion(supabase: any, userId: string, saleId: 
 
   const storedConfig = await getSettings(supabase, userId, sale.whatsapp_number_id || null);
   const config = storedConfig ? { ...storedConfig, waba_id: (await numberWabaId(supabase, userId, sale.whatsapp_number_id || null)) || storedConfig.waba_id } : null;
-  const tokens = candidateTokens(config?.access_token, await numberAccessToken(supabase, userId, sale.whatsapp_number_id || null));
+  const tokens = candidateTokens(await numberAccessToken(supabase, userId, sale.whatsapp_number_id || null), config?.access_token);
   if (!config?.enabled || !config?.dataset_id || !config?.waba_id || tokens.length === 0) {
     const message = 'Venda registrada. Configure e ative Pixel e conversões Meta para este número nos Ajustes.';
     const { data: updated, error } = await supabase.from('crm_sales').update({ meta_status: 'pending', meta_error: message, processing_started_at: null, updated_at: new Date().toISOString() }).eq('id', sale.id).select('*').single();
@@ -332,7 +332,7 @@ export async function handleSalesConversionsAction(supabase: any, userId: string
     if (autoWaba) parsed.wabaId = autoWaba;
     if (parsed.enabled && !parsed.wabaId) throw new Error('Este número ainda não tem a conta WhatsApp Business identificada. Reconecte o número e tente de novo.');
     const hasNumberToken = Boolean(await numberAccessToken(supabase, userId, whatsappNumberId));
-    if (parsed.enabled && (!parsed.datasetId || (!accessToken && !hasNumberToken))) throw new Error('Para ativar, informe o Pixel ID e o token de acesso.');
+    if (parsed.enabled && (!parsed.datasetId || (!accessToken && !hasNumberToken))) throw new Error('Para ativar, informe o Pixel ID (ou clique em Buscar Pixel) e mantenha o WhatsApp deste número conectado.');
     const row = {
       user_id: userId, whatsapp_number_id: whatsappNumberId, dataset_id: parsed.datasetId || null, waba_id: parsed.wabaId || null,
       graph_api_version: parsed.graphApiVersion, enabled: parsed.enabled,
@@ -367,20 +367,23 @@ export async function handleSalesConversionsAction(supabase: any, userId: string
     await assertOwnedNumber(supabase, userId, whatsappNumberId);
     const config = await getSettings(supabase, userId, whatsappNumberId);
     const wabaId = (await numberWabaId(supabase, userId, whatsappNumberId)) || config?.waba_id;
-    const tokens = candidateTokens(config?.access_token, await numberAccessToken(supabase, userId, whatsappNumberId));
-    if (!config?.id || tokens.length === 0) throw new Error('Salve a integração deste número antes de buscar o Pixel do WhatsApp.');
+    const tokens = candidateTokens(await numberAccessToken(supabase, userId, whatsappNumberId), config?.access_token);
+    if (tokens.length === 0) throw new Error('Este número não tem o token da conexão com o WhatsApp. Reconecte o número.');
     if (!wabaId) throw new Error('Este número ainda não tem a conta WhatsApp Business identificada. Reconecte o número.');
-    const { datasetId } = await resolveWabaDatasetWithTokens(fetchImpl, config.graph_api_version || 'v25.0', wabaId, tokens);
+    const graphVersion = config?.graph_api_version || 'v25.0';
+    const { datasetId } = await resolveWabaDatasetWithTokens(fetchImpl, graphVersion, wabaId, tokens);
     const update = { dataset_id: datasetId, waba_id: wabaId, last_test_status: 'connected', last_test_error: null, last_tested_at: new Date().toISOString(), updated_at: new Date().toISOString() };
-    const { error } = await supabase.from('crm_meta_conversion_settings').update(update).eq('id', config.id).eq('user_id', userId);
+    const { error } = config?.id
+      ? await supabase.from('crm_meta_conversion_settings').update(update).eq('id', config.id).eq('user_id', userId)
+      : await supabase.from('crm_meta_conversion_settings').insert({ ...update, user_id: userId, whatsapp_number_id: whatsappNumberId, graph_api_version: graphVersion, enabled: false });
     if (error) throw error;
-    return { status: 200, body: { success: true, settings: { ...publicSettings({ ...config, ...update }), numberWabaId: wabaId }, previousDatasetId: config.dataset_id || null } };
+    return { status: 200, body: { success: true, settings: { ...publicSettings({ ...(config || { graph_api_version: graphVersion, enabled: false }), ...update }), numberWabaId: wabaId }, previousDatasetId: config?.dataset_id || null } };
   }
   if (action === 'testMetaConversionConnection') {
     const whatsappNumberId = UUID.parse(params.whatsappNumberId);
     await assertOwnedNumber(supabase, userId, whatsappNumberId);
     const config = await getSettings(supabase, userId, whatsappNumberId);
-    const tokens = candidateTokens(config?.access_token, await numberAccessToken(supabase, userId, whatsappNumberId));
+    const tokens = candidateTokens(await numberAccessToken(supabase, userId, whatsappNumberId), config?.access_token);
     if (!config?.id || tokens.length === 0) throw new Error('Salve a integração deste número antes de testar.');
     const wabaId = (await numberWabaId(supabase, userId, whatsappNumberId)) || config.waba_id;
     let status = 'failed';

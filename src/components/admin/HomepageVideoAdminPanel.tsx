@@ -56,6 +56,20 @@ export default function HomepageVideoAdminPanel({ creds }: { creds: AdminCreds |
   }, [creds]);
 
   useEffect(() => { void loadTranscode(); }, [loadTranscode]);
+  const [restarting, setRestarting] = useState(false);
+  const restartTranscode = async () => {
+    if (!creds || restarting) return;
+    setRestarting(true);
+    try {
+      await adminCall("site_video_transcode_restart", creds, { video_key: "home" }, { timeoutMs: 60000 });
+      toast.success("Transcodificação enviada para a fila do servidor.");
+    } catch (error) {
+      toast.error(adminErrorMessage(error, "Não foi possível iniciar a transcodificação"));
+    } finally {
+      await loadTranscode();
+      setRestarting(false);
+    }
+  };
   useEffect(() => {
     if (!transcode || !["pending", "processing"].includes(transcode.transcode_status)) return;
     const timer = window.setInterval(() => void loadTranscode(), 4000);
@@ -179,6 +193,11 @@ export default function HomepageVideoAdminPanel({ creds }: { creds: AdminCreds |
               <div className="space-y-1">
                 {transcode.transcode_status !== "ready" && transcode.transcode_status !== "error" && <Progress value={transcode.transcode_progress} aria-label="Progresso da transcodificação" />}
                 <p className="text-xs text-[#128C7E]">{transcodeLabel(transcode)}{transcode.transcode_status === "processing" ? ` · ${transcode.transcode_progress}%` : ""}</p>
+                {transcode.transcode_status !== "processing" && (
+                  <Button variant="outline" size="sm" disabled={restarting} onClick={() => void restartTranscode()}>
+                    {restarting ? "Enviando…" : transcode.transcode_status === "ready" ? "Transcodificar novamente" : "Iniciar transcodificação"}
+                  </Button>
+                )}
               </div>
             )}
             <p className="text-[11px] leading-relaxed text-slate-500">Ao substituir, o vídeo anterior deixa de aparecer na página, mas seu arquivo não é apagado automaticamente.</p>

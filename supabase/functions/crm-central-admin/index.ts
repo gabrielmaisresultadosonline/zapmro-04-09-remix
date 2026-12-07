@@ -159,10 +159,11 @@ serve(async (req) => {
       if (!["home", "onboarding_welcome", "onboarding_connection", "onboarding_cloud_api"].includes(key)) {
         return json({ success: false, error: "Vídeo inválido" }, 400);
       }
-      const { error } = await supabase.from("sales_video_transcodes")
+      const { data, error } = await supabase.from("sales_video_transcodes")
         .update({ transcode_status: "pending", transcode_error: null, transcode_step: null, transcode_progress: 0, transcode_started_at: null, updated_at: new Date().toISOString() })
-        .eq("video_key", key);
+        .eq("video_key", key).select("video_key");
       if (error) return json({ success: false, error: error.message }, 500);
+      if (!data?.length) return json({ success: false, error: "Este vídeo ainda não está na fila. Envie o vídeo novamente para criar a transcodificação." }, 404);
       return json({ success: true });
     }
 

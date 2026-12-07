@@ -8311,6 +8311,9 @@ const CRM = () => {
                                              <DropdownMenuItem onClick={() => { setUploadType('video'); setTimeout(() => fileInputRef.current?.click(), 0); }}>
                                                <Video className="w-4 h-4 mr-2" /> Vídeo
                                              </DropdownMenuItem>
+                                             <DropdownMenuItem onClick={() => { setUploadType('audio'); setTimeout(() => fileInputRef.current?.click(), 0); }}>
+                                               <Mic className="w-4 h-4 mr-2" /> Áudio (MP3, etc.)
+                                             </DropdownMenuItem>
                                            </DropdownMenuContent>
                                          </DropdownMenu>
                                          <Button 
@@ -8414,6 +8417,7 @@ const CRM = () => {
                                   accept={
                                     uploadType === 'image' ? 'image/*'
                                     : uploadType === 'video' ? 'video/*'
+                                    : uploadType === 'audio' ? 'audio/*,.mp3,.ogg,.opus,.m4a,.wav,.aac,.amr'
                                     : uploadType === 'document' ? '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.rar,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain'
                                     : undefined
                                   }

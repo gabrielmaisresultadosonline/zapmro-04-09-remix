@@ -54,14 +54,19 @@ export default function OnboardingAdminPanel({ creds }: { creds: AdminCreds | nu
   }, [creds]);
 
   useEffect(() => { void loadTranscodes(); }, [loadTranscodes]);
+  const [restarting, setRestarting] = useState<string | null>(null);
   const restartTranscode = async (videoKey: string) => {
-    if (!creds) return;
+    if (!creds || restarting) return;
+    setRestarting(videoKey);
     try {
-      await adminCall("site_video_transcode_restart", creds, { video_key: videoKey });
+      await adminCall("site_video_transcode_restart", creds, { video_key: videoKey }, { timeoutMs: 60000 });
       toast.success("Transcodificação enviada para a fila do servidor.");
-      await loadTranscodes();
     } catch (error) {
       toast.error(adminErrorMessage(error, "Não foi possível iniciar a transcodificação"));
+    } finally {
+      // Mesmo após timeout a escrita pode ter acontecido: reconcilia com o servidor.
+      await loadTranscodes();
+      setRestarting(null);
     }
   };
   useEffect(() => {
@@ -230,8 +235,8 @@ export default function OnboardingAdminPanel({ creds }: { creds: AdminCreds | nu
               {transcode.transcode_status !== "ready" && transcode.transcode_status !== "error" && <Progress value={transcode.transcode_progress} aria-label="Progresso da transcodificação" />}
               <p className="text-xs text-muted-foreground">{transcodeLabel(transcode)}{transcode.transcode_status === "processing" ? ` · ${transcode.transcode_progress}%` : ""}</p>
               {transcode.transcode_status !== "processing" && (
-                <Button variant="outline" size="sm" onClick={() => void restartTranscode(transcode.video_key)}>
-                  {transcode.transcode_status === "ready" ? "Transcodificar novamente" : "Iniciar transcodificação"}
+                <Button variant="outline" size="sm" disabled={restarting !== null} onClick={() => void restartTranscode(transcode.video_key)}>
+                  {restarting === transcode.video_key ? "Enviando…" : transcode.transcode_status === "ready" ? "Transcodificar novamente" : "Iniciar transcodificação"}
                 </Button>
               )}
             </div>

@@ -27,6 +27,15 @@ def sql(q):
     return r.stdout.strip()
 
 
+def json_row(out):
+    """psql -At imprime a linha do RETURNING e depois a tag "UPDATE n"; devolve só o JSON."""
+    for line in (out or "").splitlines():
+        line = line.strip()
+        if line.startswith("{"):
+            return line
+    return ""
+
+
 def lit(s):
     return "'" + str(s).replace("'", "''") + "'"
 
@@ -82,6 +91,7 @@ def main():
                              OR (transcode_status='processing' AND transcode_started_at < now()-interval '2 hours'))
                       ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
       RETURNING json_build_object('id',t.id,'video_url',t.video_url,'hls_url',t.hls_url);""")
+    row = json_row(row)
     if not row:
         try:
             row = sql("""
@@ -91,12 +101,13 @@ def main():
                                  OR (transcode_status='processing' AND transcode_started_at < now()-interval '2 hours')
                               ORDER BY updated_at LIMIT 1 FOR UPDATE SKIP LOCKED)
               RETURNING json_build_object('id',t.video_key,'video_url',t.source_url,'hls_url',t.hls_url);""")
+            row = json_row(row)
         except Exception:
             row = ""  # migração 149 ainda não aplicada
         if not row:
             return 3
         Q.update(table="sales_video_transcodes", key="video_key", src="source_url", prefix="site/hls")
-    job = json.loads(row.splitlines()[0])
+    job = json.loads(row)
     tid, src = job["id"], job["video_url"]
     work = tempfile.mkdtemp(prefix="tut-hls-")
     try:

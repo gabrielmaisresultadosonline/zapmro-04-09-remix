@@ -1,5 +1,7 @@
 ## Decisões de arquitetura
 
+- Contact sales and CTWA attribution use service-only owner-scoped tables; Purchase sends use stable sale UUIDs, atomic claims and no automatic retry after ambiguous Meta responses.
+
 - AI reply timing is stored per WhatsApp number and debounced in a service-only PostgreSQL queue; the host ticker claims due replies atomically, superseded generations cannot send, and ambiguous failures are never automatically retried.
 
 - Scheduled messages are claimed atomically in PostgreSQL and dispatched by the existing server ticker through the central send actions; ambiguous sends fail without automatic retries to prevent duplicates.

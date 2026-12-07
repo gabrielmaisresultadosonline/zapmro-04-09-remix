@@ -13,6 +13,7 @@ import { isAlreadyInLanguage } from '../_shared/language-detect.ts'
 import { TranslationSettingsSchema, TranslateSchema, getTranslationSettings, translateText, translateMessage, autoTranslateIncoming } from '../_shared/conversation-translation.ts'
 import { executeVisualNode, processStep } from "../_shared/flow-executor.ts"
 import { uploadLinkedInteractiveHeader } from "../_shared/interactive-header.ts"
+import { handleSalesConversionsAction, recordContactAdAttribution, SALES_CONVERSION_ACTIONS } from "../_shared/sales-conversions.ts"
 import { getConversationWindow, isClickToWhatsAppReferral, WINDOW_CLOSED_MESSAGE } from "../_shared/conversation-window.ts"
 import {
   buildHumanAlertText, HUMAN_ALERT_DEDUPE_MS, HUMAN_ALERT_RENEW_BEFORE_MS, HUMAN_ALERT_RENEW_BUTTON_ID,
@@ -2785,6 +2786,20 @@ else if (message.type === "unsupported") {
      const inboundMessageAt = message?.timestamp
        ? new Date(Number(message.timestamp) * 1000).toISOString()
        : new Date().toISOString();
+       if (normalizedAdReferral) {
+         try {
+           await recordContactAdAttribution(supabase, {
+             userId,
+             contactId: contactForSave.id,
+             whatsappNumberId: inboundNumberId || null,
+             messageId: savedInboundMessageId,
+             referral: normalizedAdReferral,
+             occurredAt: inboundMessageAt,
+           });
+         } catch (attributionError: any) {
+           console.warn('[AD-ATTRIBUTION] Não foi possível preservar a origem:', attributionError?.message || String(attributionError));
+         }
+       }
        try {
          await recordInboundContactActivity(supabase, contactForSave, userId, inboundMessageAt);
          // Click-to-WhatsApp: guarda o evento do anúncio que abre a janela de 72h.
@@ -6888,6 +6903,18 @@ async function fetchAndStoreIncomingMedia(
 
       if (action && !userId && !trustedInternalRequest) {
         return jsonResponse({ success: false, error: 'Unauthorized' }, 401);
+      }
+
+      if (SALES_CONVERSION_ACTIONS.includes(action)) {
+        if (!verifiedUserId || verifiedUserId !== userId) return jsonResponse({ success: false, error: 'Entre no seu cadastro para gerenciar vendas e conversões.' }, 401);
+        try {
+          const result = await handleSalesConversionsAction(supabase, verifiedUserId, action, params);
+          if (result) return jsonResponse(result.body, result.status);
+        } catch (salesError: any) {
+          const message = String(salesError?.message || salesError || 'Não foi possível concluir a operação.').slice(0, 700);
+          console.error('[SALES-CONVERSION]', action, message);
+          return jsonResponse({ success: false, error: message }, 400);
+        }
       }
 
       if (['getTranslationSettings','saveTranslationSettings','translateMessages'].includes(action)) {

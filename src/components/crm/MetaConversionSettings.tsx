@@ -1,0 +1,108 @@
+import { useEffect, useState } from 'react';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { useToast } from '@/hooks/use-toast';
+import { supabase } from '@/integrations/supabase/client';
+import { CheckCircle2, ExternalLink, Loader2, RefreshCcw, Save, ShieldCheck } from 'lucide-react';
+
+const EMPTY = { datasetId: '', wabaId: '', graphApiVersion: 'v25.0', enabled: false, hasAccessToken: false, lastTestStatus: null, lastTestError: null, lastTestedAt: null };
+
+export function MetaConversionSettings() {
+  const { toast } = useToast();
+  const [settings, setSettings] = useState<any>(EMPTY);
+  const [accessToken, setAccessToken] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const { data, error } = await supabase.functions.invoke('meta-whatsapp-crm', { body: { action: 'getMetaConversionSettings' } });
+        if (error) throw error;
+        if (!data?.success) throw new Error(data?.error || 'Não foi possível carregar a integração.');
+        if (active) setSettings({ ...EMPTY, ...data.settings });
+      } catch (error: any) {
+        toast({ title: 'Erro ao carregar Pixel e conversões', description: error?.message || String(error), variant: 'destructive' });
+      } finally { if (active) setLoading(false); }
+    })();
+    return () => { active = false; };
+  }, [toast]);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('meta-whatsapp-crm', {
+        body: { action: 'saveMetaConversionSettings', settings: { datasetId: settings.datasetId || null, wabaId: settings.wabaId || null, graphApiVersion: settings.graphApiVersion, enabled: settings.enabled, accessToken } },
+      });
+      if (error) throw error;
+      if (!data?.success) throw new Error(data?.error || 'Não foi possível salvar.');
+      setSettings(data.settings);
+      setAccessToken('');
+      toast({ title: 'Pixel e conversões salvos', description: 'O token ficou protegido no servidor.' });
+      return true;
+    } catch (error: any) {
+      toast({ title: 'Não foi possível salvar', description: error?.message || String(error), variant: 'destructive' });
+      return false;
+    } finally { setSaving(false); }
+  };
+
+  const test = async () => {
+    setTesting(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('meta-whatsapp-crm', { body: { action: 'testMetaConversionConnection' } });
+      if (error) throw error;
+      if (!data?.success) throw new Error(data?.error || 'A conexão falhou.');
+      setSettings((previous: any) => ({ ...previous, lastTestStatus: 'connected', lastTestError: null, lastTestedAt: new Date().toISOString() }));
+      toast({ title: 'Dataset acessível', description: data.message });
+    } catch (error: any) {
+      setSettings((previous: any) => ({ ...previous, lastTestStatus: 'failed', lastTestError: error?.message || String(error) }));
+      toast({ title: 'Teste de conexão falhou', description: error?.message || String(error), variant: 'destructive' });
+    } finally { setTesting(false); }
+  };
+
+  if (loading) return <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando integração...</div>;
+
+  return (
+    <div className="space-y-5">
+      <Alert>
+        <ShieldCheck className="h-4 w-4" />
+        <div className="space-y-2 text-xs leading-relaxed">
+          <p><strong>Você ainda precisa criar o Dataset e o token na Meta.</strong> Esta integração usa a Conversions API for Business Messaging, não apenas o Pixel da página de vendas.</p>
+          <ol className="list-decimal space-y-1 pl-4">
+            <li>No Gerenciador de Eventos da Meta, crie ou selecione um Dataset vinculado à mesma WABA do WhatsApp.</li>
+            <li>No aplicativo da Meta, libere a API de Marketing e as permissões <strong>whatsapp_business_management</strong> e <strong>whatsapp_business_manage_events</strong>; depois gere o token com acesso ao Dataset.</li>
+            <li>Copie o Dataset ID, o token e o WABA ID para os campos abaixo, salve e teste.</li>
+          </ol>
+          <a href="https://developers.facebook.com/docs/marketing-api/conversions-api/business-messaging/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-primary underline">Abrir orientações oficiais da Meta <ExternalLink className="h-3 w-3" /></a>
+        </div>
+      </Alert>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5"><Label htmlFor="meta-dataset-id">Meta Dataset ID</Label><Input id="meta-dataset-id" inputMode="numeric" value={settings.datasetId} onChange={(event) => setSettings({ ...settings, datasetId: event.target.value.replace(/\D/g, '') })} placeholder="Ex.: 123456789012345" /></div>
+        <div className="space-y-1.5"><Label htmlFor="meta-waba-id">WABA ID</Label><Input id="meta-waba-id" inputMode="numeric" value={settings.wabaId} onChange={(event) => setSettings({ ...settings, wabaId: event.target.value.replace(/\D/g, '') })} placeholder="ID da conta WhatsApp Business" /></div>
+        <div className="space-y-1.5"><Label htmlFor="meta-graph-version">Versão da Graph API</Label><Input id="meta-graph-version" value={settings.graphApiVersion} onChange={(event) => setSettings({ ...settings, graphApiVersion: event.target.value.trim() })} placeholder="v25.0" /></div>
+        <div className="space-y-1.5"><Label htmlFor="meta-conversion-token">Token de acesso</Label><Input id="meta-conversion-token" type="password" autoComplete="off" value={accessToken} onChange={(event) => setAccessToken(event.target.value)} placeholder={settings.hasAccessToken ? 'Token salvo — preencha só para substituir' : 'Cole o token da Meta'} /><p className="text-[11px] text-muted-foreground">O token salvo nunca é exibido ou devolvido ao navegador.</p></div>
+      </div>
+
+      <div className="flex items-center justify-between gap-4 rounded-xl border p-3">
+        <div><Label htmlFor="meta-conversion-enabled">Ativar envio de compras</Label><p className="mt-1 text-[11px] text-muted-foreground">Vendas sem anúncio válido continuam salvas, mas não geram evento.</p></div>
+        <Switch id="meta-conversion-enabled" checked={settings.enabled} onCheckedChange={(enabled) => setSettings({ ...settings, enabled })} />
+      </div>
+
+      {settings.lastTestStatus && <p className={`text-xs ${settings.lastTestStatus === 'connected' ? 'text-primary' : 'text-destructive'}`}><strong>Status:</strong> {settings.lastTestStatus === 'connected' ? 'Dataset acessível' : 'Falha no último teste'}{settings.lastTestError ? ` — ${settings.lastTestError}` : ''}</p>}
+
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Button type="button" onClick={save} disabled={saving || testing} className="flex-1">{saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Salvar integração</Button>
+        <Button type="button" variant="outline" onClick={test} disabled={saving || testing || accessToken.length > 0} title={accessToken ? 'Salve o novo token antes de testar' : undefined} className="flex-1">{testing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : settings.lastTestStatus === 'connected' ? <CheckCircle2 className="mr-2 h-4 w-4" /> : <RefreshCcw className="mr-2 h-4 w-4" />}Testar conexão</Button>
+      </div>
+      <p className="text-[11px] leading-relaxed text-muted-foreground">O teste confirma somente o acesso ao Dataset; ele não cria uma compra de teste. O primeiro evento real confirma a permissão de envio.</p>
+    </div>
+  );
+}
+
+export default MetaConversionSettings;

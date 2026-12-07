@@ -1,0 +1,274 @@
+import { z } from 'npm:zod@3.25.76';
+
+export const COMMERCIAL_STATUSES = ['new_lead', 'negotiating', 'awaiting_payment', 'purchase_approved', 'purchase_not_completed'] as const;
+export const META_EVENT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const UUID = z.string().uuid();
+
+export function normalizeSaleAmount(value: unknown): number | null {
+  let parsed: number;
+  if (typeof value === 'number') parsed = value;
+  else if (typeof value === 'string') {
+    let text = value.trim().replace(/[R$\s]/g, '');
+    if (text.includes(',')) text = text.replace(/\./g, '').replace(',', '.');
+    parsed = Number(text);
+  } else return null;
+  if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 9_999_999_999.99) return null;
+  return Math.round((parsed + Number.EPSILON) * 100) / 100;
+}
+
+export function purchaseEligibility(purchasedAt: string, ctwaClid: string | null | undefined, now = Date.now()) {
+  const eventTime = Date.parse(purchasedAt);
+  if (!Number.isFinite(eventTime)) return { eligible: false, code: 'invalid_date', message: 'Data da compra inválida.' };
+  if (eventTime > now + 5 * 60 * 1000) return { eligible: false, code: 'future_date', message: 'A data da compra não pode estar no futuro.' };
+  if (!ctwaClid?.trim()) return { eligible: false, code: 'missing_ctwa', message: 'Conversão não elegível: esta conversa não tem um identificador de anúncio Click-to-WhatsApp.' };
+  if (now - eventTime > META_EVENT_MAX_AGE_MS) return { eligible: false, code: 'event_too_old', message: 'Conversão não elegível: a Meta aceita eventos de mensagens com até 7 dias.' };
+  return { eligible: true, code: 'eligible', message: '' };
+}
+
+export function buildBusinessMessagingPurchaseEvent(input: {
+  datasetId: string; graphVersion: string; wabaId: string; ctwaClid: string;
+  saleId: string; purchasedAt: string; amount: number;
+}) {
+  return {
+    url: `https://graph.facebook.com/${input.graphVersion}/${input.datasetId}/events`,
+    body: {
+      data: [{
+        event_name: 'Purchase',
+        event_time: Math.floor(Date.parse(input.purchasedAt) / 1000),
+        event_id: input.saleId,
+        action_source: 'business_messaging',
+        messaging_channel: 'whatsapp',
+        user_data: {
+          whatsapp_business_account_id: input.wabaId,
+          ctwa_clid: input.ctwaClid,
+        },
+        custom_data: { currency: 'BRL', value: input.amount },
+      }],
+      partner_agent: 'ZAPMRO',
+    },
+  };
+}
+
+const SettingsSchema = z.object({
+  datasetId: z.string().trim().regex(/^\d{5,30}$/, 'Dataset ID inválido').nullable().optional(),
+  wabaId: z.string().trim().regex(/^\d{5,30}$/, 'WABA ID inválido').nullable().optional(),
+  graphApiVersion: z.string().trim().regex(/^v\d{1,2}\.\d$/).default('v25.0'),
+  accessToken: z.string().trim().max(4096).optional(),
+  enabled: z.boolean().default(false),
+});
+
+function publicSale(row: any) {
+  if (!row) return null;
+  return {
+    id: row.id, contact_id: row.contact_id, attribution_id: row.attribution_id,
+    amount: Number(row.amount), currency: row.currency, purchased_at: row.purchased_at,
+    notes: row.notes, meta_status: row.meta_status, meta_attempts: row.meta_attempts,
+    meta_error: row.meta_error, meta_sent_at: row.meta_sent_at, created_at: row.created_at,
+  };
+}
+
+async function ownedContact(supabase: any, userId: string, contactId: string) {
+  const { data, error } = await supabase.from('crm_contacts').select('id,user_id,wa_id,name,whatsapp_number_id').eq('id', contactId).eq('user_id', userId).maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error('Contato não encontrado neste cadastro.');
+  return data;
+}
+
+export async function getContactSalesSummary(supabase: any, userId: string, contactId: string) {
+  await ownedContact(supabase, userId, contactId);
+  const [statusRes, originsRes, salesRes, historyRes] = await Promise.all([
+    supabase.from('crm_contact_commercial_status').select('*').eq('contact_id', contactId).eq('user_id', userId).maybeSingle(),
+    supabase.from('crm_contact_ad_attributions').select('id,source_id,source_type,source_url,headline,body,occurred_at').eq('contact_id', contactId).eq('user_id', userId).order('occurred_at', { ascending: true }),
+    supabase.from('crm_sales').select('*').eq('contact_id', contactId).eq('user_id', userId).order('purchased_at', { ascending: false }).limit(20),
+    supabase.from('crm_commercial_status_history').select('id,sale_id,previous_status,new_status,created_at').eq('contact_id', contactId).eq('user_id', userId).order('created_at', { ascending: false }).limit(30),
+  ]);
+  for (const result of [statusRes, originsRes, salesRes, historyRes]) if (result.error) throw result.error;
+  return {
+    status: statusRes.data?.status || 'new_lead',
+    latestSaleId: statusRes.data?.latest_sale_id || null,
+    origins: originsRes.data || [],
+    sales: (salesRes.data || []).map(publicSale),
+    currentSale: publicSale(salesRes.data?.[0]),
+    history: historyRes.data || [],
+  };
+}
+
+export async function recordContactAdAttribution(supabase: any, input: {
+  userId: string; contactId: string; whatsappNumberId?: string | null; messageId?: string | null;
+  referral: any; occurredAt: string;
+}) {
+  const referral = input.referral;
+  if (!referral || typeof referral !== 'object' || (!referral.ctwa_clid && !referral.source_id)) return;
+  const { error } = await supabase.from('crm_contact_ad_attributions').insert({
+    user_id: input.userId, contact_id: input.contactId,
+    whatsapp_number_id: input.whatsappNumberId || null, message_id: input.messageId || null,
+    ctwa_clid: referral.ctwa_clid || null, source_id: referral.source_id || null,
+    source_type: referral.source_type || null, source_url: referral.source_url || null,
+    headline: referral.headline || null, body: referral.body || null,
+    referral, occurred_at: input.occurredAt,
+  });
+  // O índice da mensagem torna uma entrega repetida do webhook inócua.
+  if (error && error.code !== '23505') throw error;
+}
+
+async function getSettings(supabase: any, userId: string) {
+  const { data, error } = await supabase.from('crm_meta_conversion_settings').select('*').eq('user_id', userId).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+function publicSettings(row: any) {
+  return {
+    datasetId: row?.dataset_id || '', wabaId: row?.waba_id || '',
+    graphApiVersion: row?.graph_api_version || 'v25.0', enabled: row?.enabled === true,
+    hasAccessToken: Boolean(row?.access_token), lastTestStatus: row?.last_test_status || null,
+    lastTestError: row?.last_test_error || null, lastTestedAt: row?.last_tested_at || null,
+  };
+}
+
+function metaError(payload: any, fallback: string) {
+  const error = payload?.error;
+  return String(error?.error_user_msg || error?.message || fallback).slice(0, 700);
+}
+
+export async function sendSaleConversion(supabase: any, userId: string, saleId: string, allowRetry: boolean, fetchImpl: typeof fetch) {
+  const { data: sale, error: saleError } = await supabase.from('crm_sales').select('*').eq('id', saleId).eq('user_id', userId).maybeSingle();
+  if (saleError) throw saleError;
+  if (!sale) throw new Error('Venda não encontrada.');
+  if (sale.meta_status === 'sent') return { sale: publicSale(sale), attempted: false };
+  if (sale.meta_status === 'processing' && Date.now() - Date.parse(sale.processing_started_at || sale.updated_at) < 15 * 60 * 1000) {
+    return { sale: publicSale(sale), attempted: false };
+  }
+  if (!allowRetry && sale.meta_status !== 'pending') return { sale: publicSale(sale), attempted: false };
+  if (allowRetry && !['pending', 'failed', 'processing', 'not_eligible'].includes(sale.meta_status)) return { sale: publicSale(sale), attempted: false };
+
+  const { data: attribution } = sale.attribution_id
+    ? await supabase.from('crm_contact_ad_attributions').select('*').eq('id', sale.attribution_id).eq('user_id', userId).maybeSingle()
+    : { data: null };
+  const eligibility = purchaseEligibility(sale.purchased_at, attribution?.ctwa_clid);
+  if (!eligibility.eligible) {
+    const { data: updated, error } = await supabase.from('crm_sales').update({ meta_status: 'not_eligible', meta_error: eligibility.message, processing_started_at: null, updated_at: new Date().toISOString() }).eq('id', sale.id).select('*').single();
+    if (error) throw error;
+    return { sale: publicSale(updated), attempted: false };
+  }
+
+  const config = await getSettings(supabase, userId);
+  if (!config?.enabled || !config?.dataset_id || !config?.waba_id || !config?.access_token) {
+    const message = 'Venda registrada. Configure e ative Pixel e conversões Meta nos Ajustes para enviar o evento.';
+    const { data: updated, error } = await supabase.from('crm_sales').update({ meta_status: 'pending', meta_error: message, processing_started_at: null, updated_at: new Date().toISOString() }).eq('id', sale.id).select('*').single();
+    if (error) throw error;
+    return { sale: publicSale(updated), attempted: false };
+  }
+
+  const claimStatuses = allowRetry ? ['pending', 'failed', 'processing', 'not_eligible'] : ['pending'];
+  const { data: claimed, error: claimError } = await supabase.from('crm_sales').update({
+    meta_status: 'processing', meta_attempts: Number(sale.meta_attempts || 0) + 1,
+    meta_error: null, processing_started_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+  }).eq('id', sale.id).eq('user_id', userId).in('meta_status', claimStatuses).select('*').maybeSingle();
+  if (claimError) throw claimError;
+  if (!claimed) return { sale: publicSale(sale), attempted: false };
+
+  const event = buildBusinessMessagingPurchaseEvent({
+    datasetId: config.dataset_id, graphVersion: config.graph_api_version || 'v25.0', wabaId: config.waba_id,
+    ctwaClid: attribution.ctwa_clid, saleId: sale.id, purchasedAt: sale.purchased_at, amount: Number(sale.amount),
+  });
+  let responseStatus = 'failed';
+  let responseBody: any = null;
+  let errorMessage = '';
+  try {
+    const response = await fetchImpl(event.url, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${config.access_token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(event.body), signal: AbortSignal.timeout(20_000),
+    });
+    responseBody = await response.json().catch(() => null);
+    if (response.ok && !responseBody?.error && Number(responseBody?.events_received ?? 1) > 0) responseStatus = 'sent';
+    else errorMessage = metaError(responseBody, `A Meta recusou a conversão (HTTP ${response.status}).`);
+  } catch (error: any) {
+    // Nenhuma repetição automática: uma resposta ambígua exige reprocessamento manual.
+    errorMessage = String(error?.message || 'Falha de comunicação com a Meta.').slice(0, 700);
+  }
+  const { data: finished, error: finishError } = await supabase.from('crm_sales').update({
+    meta_status: responseStatus, meta_response: responseBody,
+    meta_error: responseStatus === 'sent' ? null : errorMessage,
+    meta_sent_at: responseStatus === 'sent' ? new Date().toISOString() : null,
+    processing_started_at: null, updated_at: new Date().toISOString(),
+  }).eq('id', sale.id).eq('meta_status', 'processing').select('*').single();
+  if (finishError) throw finishError;
+  return { sale: publicSale(finished), attempted: true };
+}
+
+export async function handleSalesConversionsAction(supabase: any, userId: string, action: string, params: any, fetchImpl: typeof fetch = fetch) {
+  if (action === 'getMetaConversionSettings') return { status: 200, body: { success: true, settings: publicSettings(await getSettings(supabase, userId)) } };
+  if (action === 'getContactSales') {
+    const contactId = UUID.parse(params.contactId);
+    return { status: 200, body: { success: true, summary: await getContactSalesSummary(supabase, userId, contactId) } };
+  }
+  if (action === 'setContactCommercialStatus') {
+    const contactId = UUID.parse(params.contactId);
+    const status = z.enum(['new_lead', 'negotiating', 'awaiting_payment', 'purchase_not_completed']).parse(params.status);
+    await ownedContact(supabase, userId, contactId);
+    const { error } = await supabase.rpc('crm_set_contact_commercial_status', { p_user_id: userId, p_contact_id: contactId, p_status: status });
+    if (error) throw error;
+    return { status: 200, body: { success: true, summary: await getContactSalesSummary(supabase, userId, contactId) } };
+  }
+  if (action === 'confirmContactSale') {
+    const contactId = UUID.parse(params.contactId);
+    const saleId = UUID.parse(params.saleId);
+    const amount = normalizeSaleAmount(params.amount);
+    if (!amount) throw new Error('Informe um valor de venda maior que zero.');
+    const purchasedAt = new Date(z.string().datetime({ offset: true }).parse(params.purchasedAt)).toISOString();
+    if (!purchaseEligibility(purchasedAt, 'validation-only').eligible && Date.parse(purchasedAt) > Date.now() + 5 * 60 * 1000) throw new Error('A data da compra não pode estar no futuro.');
+    const notes = z.string().max(2000).optional().parse(params.notes || undefined) || null;
+    const { error } = await supabase.rpc('crm_confirm_contact_sale', {
+      p_user_id: userId, p_contact_id: contactId, p_sale_id: saleId, p_amount: amount,
+      p_purchased_at: purchasedAt, p_notes: notes,
+    });
+    if (error) throw error;
+    const conversion = await sendSaleConversion(supabase, userId, saleId, false, fetchImpl);
+    const summary = await getContactSalesSummary(supabase, userId, contactId);
+    return { status: 200, body: { success: true, sale: conversion.sale, summary } };
+  }
+  if (action === 'retryContactSaleConversion') {
+    const saleId = UUID.parse(params.saleId);
+    const conversion = await sendSaleConversion(supabase, userId, saleId, true, fetchImpl);
+    const { data: sale } = await supabase.from('crm_sales').select('contact_id').eq('id', saleId).eq('user_id', userId).maybeSingle();
+    return { status: 200, body: { success: true, sale: conversion.sale, summary: sale ? await getContactSalesSummary(supabase, userId, sale.contact_id) : null } };
+  }
+  if (action === 'saveMetaConversionSettings') {
+    const parsed = SettingsSchema.parse(params.settings);
+    const current = await getSettings(supabase, userId);
+    const accessToken = parsed.accessToken || current?.access_token || null;
+    if (parsed.enabled && (!parsed.datasetId || !parsed.wabaId || !accessToken)) throw new Error('Para ativar, informe Dataset ID, WABA ID e token de acesso.');
+    const row = {
+      user_id: userId, dataset_id: parsed.datasetId || null, waba_id: parsed.wabaId || null,
+      graph_api_version: parsed.graphApiVersion, enabled: parsed.enabled,
+      last_test_status: null, last_test_error: null, last_tested_at: null,
+      ...(parsed.accessToken ? { access_token: accessToken } : {}), updated_at: new Date().toISOString(),
+    };
+    const { error } = await supabase.from('crm_meta_conversion_settings').upsert(row, { onConflict: 'user_id' });
+    if (error) throw error;
+    return { status: 200, body: { success: true, settings: publicSettings({ ...(current || {}), ...row, access_token: accessToken }) } };
+  }
+  if (action === 'testMetaConversionConnection') {
+    const config = await getSettings(supabase, userId);
+    if (!config?.dataset_id || !config?.access_token) throw new Error('Salve o Dataset ID e o token antes de testar.');
+    let status = 'failed';
+    let message = '';
+    try {
+      const response = await fetchImpl(`https://graph.facebook.com/${config.graph_api_version || 'v25.0'}/${config.dataset_id}?fields=id,name`, {
+        headers: { Authorization: `Bearer ${config.access_token}` }, signal: AbortSignal.timeout(20_000),
+      });
+      const payload = await response.json().catch(() => null);
+      if (response.ok && payload?.id) status = 'connected';
+      else message = metaError(payload, `Não foi possível acessar o Dataset (HTTP ${response.status}).`);
+    } catch (error: any) {
+      message = String(error?.message || 'Falha de comunicação com a Meta.').slice(0, 700);
+    }
+    await supabase.from('crm_meta_conversion_settings').update({ last_test_status: status, last_test_error: status === 'connected' ? null : message, last_tested_at: new Date().toISOString() }).eq('user_id', userId);
+    return { status: 200, body: { success: status === 'connected', status, error: status === 'connected' ? null : message, message: status === 'connected' ? 'Acesso ao Dataset confirmado. Uma venda real ainda é necessária para validar o evento Purchase.' : undefined } };
+  }
+  return null;
+}
+
+export const SALES_CONVERSION_ACTIONS = ['getMetaConversionSettings', 'getContactSales', 'setContactCommercialStatus', 'confirmContactSale', 'retryContactSaleConversion', 'saveMetaConversionSettings', 'testMetaConversionConnection'];

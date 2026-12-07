@@ -1,5 +1,10 @@
 # Roadmap
 
+- [x] Registrar status comercial e compras aprovadas na ficha do contato, com origem histórica dos anúncios e envio idempotente à Conversions API for Business Messaging.
+- [x] Criar ajustes protegidos de Dataset/token/WABA, orientação de configuração e teste de conexão sem expor o token.
+- [x] Validar sete regras, confirmação simulada, token oculto, desktop/celular, tipagem e compilação.
+- [ ] Aplicar migração 151 e validar Dataset, token e Purchase reais na VPS: depende da atualização externa e das credenciais Meta do usuário.
+
 - [x] Diferenciar as áreas de boas-vindas e números por cor e oferecer vídeo pequeno, médio e tela cheia; conferido com vídeo de teste em desktop/celular (acesso real ao CRM depende da sessão externa).
 
 - [x] Criar a tela inicial responsiva de boas-vindas com nome, vídeo principal em todas as visitas e seleção/conexão de números.

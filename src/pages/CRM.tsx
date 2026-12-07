@@ -148,6 +148,8 @@ import { EmojiPicker } from "@/components/crm/EmojiPicker";
 import { getFileExtension, resolveMimeType } from "@/lib/mime";
 import MediaDedupeScanOverlay from "@/components/crm/MediaDedupeScanOverlay";
 import ConversationStorageSettings from "@/components/crm/ConversationStorageSettings";
+import ContactSalesPanel from "@/components/crm/ContactSalesPanel";
+import MetaConversionSettings from "@/components/crm/MetaConversionSettings";
 import { clearConversationHistory } from "@/lib/conversationArchive";
 import { uploadDedupedMedia, deleteMediaUrlsIfUnused, collectStorageUrls } from "@/lib/mediaStorage";
 
@@ -951,7 +953,9 @@ const CRM = () => {
   };
   const [draggedContact, setDraggedContact] = useState<any>(null);
   const [selectedContact, setSelectedContact] = useState<any>(null);
+  const [selectedSaleSummary, setSelectedSaleSummary] = useState<any>(null);
   const selectedContactRef = useRef<any>(null);
+  const handleSelectedSaleSummary = useCallback((summary: any) => setSelectedSaleSummary(summary), []);
   const sendQueueRef = useRef<Record<string, Promise<void>>>({});
   const [chatMessages, setChatMessages] = useState<any[]>([]);
   const translation = useConversationTranslation(currentUserId, selectedContact?.id, chatMessages);
@@ -1703,6 +1707,18 @@ const CRM = () => {
   useEffect(() => {
     selectedContactRef.current = selectedContact;
   }, [selectedContact]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setSelectedSaleSummary(null);
+    if (!selectedContact?.id) return;
+    supabase.functions.invoke('meta-whatsapp-crm', {
+      body: { action: 'getContactSales', contactId: selectedContact.id },
+    }).then(({ data }) => {
+      if (!cancelled && data?.success) setSelectedSaleSummary(data.summary);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [selectedContact?.id]);
 
   useEffect(() => {
     chatMessagesRef.current = chatMessages;
@@ -7320,6 +7336,9 @@ const CRM = () => {
                                     <p className="font-bold text-sm md:text-base hover:text-primary cursor-pointer truncate" onClick={() => openContactInfo(selectedContact)}>
                                       {getGoogleResolvedContact(selectedContact).displayName}
                                     </p>
+                                    {selectedSaleSummary?.status === 'purchase_approved' && (
+                                      <Badge className="shrink-0 px-1.5 py-0 text-[8px] font-bold">COMPRA APROVADA</Badge>
+                                    )}
                                     {getGoogleResolvedContact(selectedContact).googleSyncAccountId && (
                                       <span className="w-3 h-3 bg-[#4285F4] rounded-full flex items-center justify-center shrink-0">
                                          <span className="text-[5px] font-bold text-white">G</span>
@@ -10656,6 +10675,21 @@ const CRM = () => {
                       </AccordionItem>
 
 
+                      <AccordionItem value="meta-conversions" className="border rounded-2xl bg-card overflow-hidden shadow-sm">
+                        <AccordionTrigger className="px-6 py-4 hover:no-underline hover:bg-muted/30 transition-colors">
+                          <div className="flex items-center gap-3 text-left">
+                            <div className="p-2 rounded-lg bg-primary/10 text-primary"><LucideIcons.Target className="w-5 h-5" /></div>
+                            <div>
+                              <CardTitle className="text-lg">Pixel e conversões Meta</CardTitle>
+                              <CardDescription className="text-[11px]">Envie compras aprovadas para os anúncios Click-to-WhatsApp.</CardDescription>
+                            </div>
+                          </div>
+                        </AccordionTrigger>
+                        <AccordionContent className="px-6 pb-6 pt-4 border-t">
+                          <MetaConversionSettings />
+                        </AccordionContent>
+                      </AccordionItem>
+
                       <AccordionItem value="payments" className="border rounded-2xl bg-card overflow-hidden shadow-sm">
                         <AccordionTrigger className="px-6 py-4 hover:no-underline hover:bg-muted/30 transition-colors">
                           <div className="flex items-center gap-3 text-left">
@@ -11416,6 +11450,13 @@ const CRM = () => {
                 />
               </div>
             </div>
+
+            {contactToView?.id && (
+              <ContactSalesPanel
+                contactId={contactToView.id}
+                onSummaryChange={contactToView.id === selectedContact?.id ? handleSelectedSaleSummary : undefined}
+              />
+            )}
           </div>
 
           <DialogFooter className="gap-2 sm:gap-0">

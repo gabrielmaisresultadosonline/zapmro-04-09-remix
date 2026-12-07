@@ -5120,7 +5120,7 @@ const guessDocumentMime = (fileName: string | undefined, declared?: string | nul
 };
 
 const guessMedia = (params: any) => {
-  if (params.audioUrl) return { type: 'audio', url: params.audioUrl, mime: 'audio/ogg; codecs=opus', fileName: 'audio.ogg' }
+  if (params.audioUrl) return { type: 'audio', url: params.audioUrl, mime: 'audio/ogg; codecs=opus', fileName: 'audio.ogg', ...(params.sendAsAudioFile === true ? { notVoice: true } : {}) }
   if (params.imageUrl) return { type: 'image', url: params.imageUrl, mime: 'image/jpeg', fileName: 'image.jpg' }
   if (params.videoUrl) return { type: 'video', url: params.videoUrl, mime: 'video/mp4', fileName: 'video.mp4' }
   if (params.documentUrl) {

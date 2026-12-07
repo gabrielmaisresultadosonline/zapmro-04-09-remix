@@ -4514,7 +4514,14 @@ const CRM = () => {
   const handleSendMedia = async (file: File | Blob, type: 'audio' | 'video' | 'image' | 'document', isVoice = false, previewUrl?: string) => {
     // IMPORTANTE: Se for áudio gravado aqui, isVoice deve ser true para que a Edge Function use o payload de voz da Meta
     // Arquivo de áudio escolhido (MP3, M4A, AAC, AMR) vai como arquivo normal, sem conversão.
-    const keepAudioFile = type === 'audio' && !isVoice && file instanceof File && /\.(mp3|m4a|aac|amr)$/i.test(file.name);
+    // Qualquer arquivo escolhido em "Áudio" vai como está; só formatos que o
+    // WhatsApp recusa (WAV, WebM, FLAC, WMA, AIFF) passam pela conversão.
+    const pickedAudioFile = type === 'audio' && !isVoice && file instanceof File;
+    const unsupportedAudio = pickedAudioFile && (
+      /\.(wav|wave|webm|weba|flac|wma|aif|aiff|caf)$/i.test(file.name) ||
+      /audio\/(wav|x-wav|wave|webm|flac|x-flac|x-ms-wma|aiff|x-aiff)/i.test(file.type || '')
+    );
+    const keepAudioFile = pickedAudioFile && !unsupportedAudio;
     const actuallyIsVoice = type === 'audio' && !keepAudioFile;
     
     if (!selectedContact || isSending(selectedContact.id)) {

@@ -61,8 +61,8 @@ export function MetaConversionSettings({ whatsappNumberId, numberLabel }: { what
       const { data, error } = await supabase.functions.invoke('meta-whatsapp-crm', { body: { action: 'testMetaConversionConnection', whatsappNumberId } });
       if (error) throw error;
       if (!data?.success) throw new Error(data?.error || 'A conexão falhou.');
-      setSettings((previous: any) => ({ ...previous, lastTestStatus: 'connected', lastTestError: null, lastTestedAt: new Date().toISOString() }));
-      toast({ title: 'Dataset acessível', description: data.message });
+      setSettings((previous: any) => ({ ...previous, ...(data.datasetId ? { datasetId: data.datasetId } : {}), lastTestStatus: 'connected', lastTestError: null, lastTestedAt: new Date().toISOString() }));
+      toast({ title: 'Conexão confirmada', description: data.message });
     } catch (error: any) {
       setSettings((previous: any) => ({ ...previous, lastTestStatus: 'failed', lastTestError: error?.message || String(error) }));
       toast({ title: 'Teste de conexão falhou', description: error?.message || String(error), variant: 'destructive' });
@@ -96,7 +96,7 @@ export function MetaConversionSettings({ whatsappNumberId, numberLabel }: { what
           <ol className="list-decimal space-y-1 pl-4">
             <li>No Gerenciador de Eventos, abra o seu Pixel → <strong>Configurações</strong> e copie o <strong>ID do Pixel</strong>.</li>
             <li>Ainda nas configurações do Pixel, em <strong>Contas conectadas / Ativos conectados</strong>, conecte a conta do WhatsApp Business deste número.</li>
-            <li>Em <strong>API de Conversões → Gerar token de acesso</strong>, gere o token e cole abaixo.</li>
+            <li>Token: o CRM tenta primeiro o token colado abaixo e, se ele não tiver permissão, usa o token do próprio número conectado. O token gerado em <strong>API de Conversões</strong> do Pixel só serve para o site; para o WhatsApp use um token de <strong>Usuário do sistema</strong> (Configurações do negócio) com a conta WhatsApp e o Pixel como ativos e as permissões <strong>whatsapp_business_management</strong> e <strong>whatsapp_business_manage_events</strong>.</li>
             <li>O ID da conta WhatsApp (WABA) é preenchido automaticamente pelo número conectado.</li>
           </ol>
           <a href="https://developers.facebook.com/docs/marketing-api/conversions-api/business-messaging/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-primary underline">Abrir orientações oficiais da Meta <ExternalLink className="h-3 w-3" /></a>
@@ -115,7 +115,7 @@ export function MetaConversionSettings({ whatsappNumberId, numberLabel }: { what
         <Switch id="meta-conversion-enabled" checked={settings.enabled} onCheckedChange={(enabled) => setSettings({ ...settings, enabled })} />
       </div>
 
-      {settings.lastTestStatus && <p className={`text-xs ${settings.lastTestStatus === 'connected' ? 'text-primary' : 'text-destructive'}`}><strong>Status:</strong> {settings.lastTestStatus === 'connected' ? 'Dataset acessível' : 'Falha no último teste'}{settings.lastTestError ? ` — ${settings.lastTestError}` : ''}</p>}
+      {settings.lastTestStatus && <p className={`text-xs ${settings.lastTestStatus === 'connected' ? 'text-primary' : 'text-destructive'}`}><strong>Status:</strong> {settings.lastTestStatus === 'connected' ? 'Conectado ao WhatsApp deste número' : 'Falha no último teste'}{settings.lastTestError ? ` — ${settings.lastTestError}` : ''}</p>}
 
       <div className="flex flex-col gap-2 sm:flex-row">
         <Button type="button" onClick={save} disabled={saving || testing} className="flex-1">{saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Salvar integração</Button>
@@ -125,7 +125,7 @@ export function MetaConversionSettings({ whatsappNumberId, numberLabel }: { what
         <p className="text-xs leading-relaxed"><strong>Apareceu "o conjunto de dados não tem uma conta do WhatsApp Business associada"?</strong> Clique abaixo: o CRM pede à Meta o Pixel ligado à conta WhatsApp deste número (se não existir, a Meta cria um) e já salva ele aqui. Precisa do token salvo antes.</p>
         <Button type="button" variant="secondary" onClick={linkWaba} disabled={linking || saving || testing || !settings.hasAccessToken || accessToken.length > 0} className="w-full">{linking ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCcw className="mr-2 h-4 w-4" />}Buscar Pixel ligado ao WhatsApp automaticamente</Button>
       </div>
-      <p className="text-[11px] leading-relaxed text-muted-foreground">O teste confirma somente o acesso ao Dataset; ele não cria uma compra de teste. O primeiro evento real confirma a permissão de envio.</p>
+      <p className="text-[11px] leading-relaxed text-muted-foreground">O teste pede à Meta o Pixel ligado à conta WhatsApp deste número e, se for diferente, já salva o certo. Ele não cria uma compra de teste.</p>
     </div>
   );
 }

@@ -125,6 +125,28 @@ async function numberWabaId(supabase: any, userId: string, whatsappNumberId: str
   return data?.meta_waba_id ? String(data.meta_waba_id) : null;
 }
 
+async function numberAccessToken(supabase: any, userId: string, whatsappNumberId: string | null) {
+  if (!whatsappNumberId) return null;
+  const { data } = await supabase.from('crm_whatsapp_numbers').select('meta_access_token').eq('id', whatsappNumberId).eq('user_id', userId).maybeSingle();
+  return data?.meta_access_token ? String(data.meta_access_token) : null;
+}
+
+/** Token colado nos Ajustes primeiro; depois o token do próprio número conectado (mesmo cadastro e número). */
+export function candidateTokens(...tokens: Array<string | null | undefined>) {
+  return [...new Set(tokens.map((t) => String(t || '').trim()).filter(Boolean))];
+}
+
+/** Recusa explícita por falta de permissão ou token inválido: tentar outro token não duplica nada. */
+export function isPermissionError(body: any) {
+  const error = body?.error;
+  if (!error) return false;
+  const code = Number(error.code);
+  const text = String(error.message || '').toLowerCase();
+  return code === 10 || code === 190 || (code >= 200 && code < 300) || (code === 100 && text.includes('permission'));
+}
+
+const PERMISSION_HELP = 'O token não tem permissão para a conta WhatsApp deste número. O token gerado no Pixel (API de Conversões) só serve para o site. Gere um token de Usuário do sistema no Gerenciador de Negócios com a conta WhatsApp e o Pixel como ativos e as permissões whatsapp_business_management e whatsapp_business_manage_events, ou reconecte o número para o CRM usar o token dele.';
+
 async function assertOwnedNumber(supabase: any, userId: string, whatsappNumberId: string) {
   const { data, error } = await supabase.from('crm_whatsapp_numbers').select('id').eq('id', whatsappNumberId).eq('user_id', userId).maybeSingle();
   if (error) throw error;
@@ -150,13 +172,24 @@ export function isDatasetNotLinkedError(body: any) {
   return text.includes('whatsapp_business_account_id') || (text.includes('/dataset') && text.includes('whatsapp'));
 }
 
+export async function resolveWabaDatasetWithTokens(fetchImpl: typeof fetch, graphVersion: string, wabaId: string, tokens: string[]) {
+  let lastPayload: any = null;
+  let lastStatus = 0;
+  for (const token of tokens) {
+    const response = await fetchImpl(`https://graph.facebook.com/${graphVersion}/${wabaId}/dataset`, {
+      method: 'POST', headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20_000),
+    });
+    const payload = await response.json().catch(() => null);
+    if (response.ok && payload?.id) return { datasetId: String(payload.id), token };
+    lastPayload = payload; lastStatus = response.status;
+    if (!isPermissionError(payload)) break;
+  }
+  if (isPermissionError(lastPayload)) throw new Error(`${metaError(lastPayload, 'Sem permissão')} — ${PERMISSION_HELP}`);
+  throw new Error(metaError(lastPayload, `A Meta não devolveu o Pixel do WhatsApp (HTTP ${lastStatus}).`));
+}
+
 export async function resolveWabaDataset(fetchImpl: typeof fetch, graphVersion: string, wabaId: string, token: string) {
-  const response = await fetchImpl(`https://graph.facebook.com/${graphVersion}/${wabaId}/dataset`, {
-    method: 'POST', headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20_000),
-  });
-  const payload = await response.json().catch(() => null);
-  if (!response.ok || !payload?.id) throw new Error(metaError(payload, `A Meta não devolveu o Pixel do WhatsApp (HTTP ${response.status}).`));
-  return String(payload.id);
+  return (await resolveWabaDatasetWithTokens(fetchImpl, graphVersion, wabaId, [token])).datasetId;
 }
 
 export async function sendSaleConversion(supabase: any, userId: string, saleId: string, allowRetry: boolean, fetchImpl: typeof fetch) {
@@ -182,7 +215,8 @@ export async function sendSaleConversion(supabase: any, userId: string, saleId: 
 
   const storedConfig = await getSettings(supabase, userId, sale.whatsapp_number_id || null);
   const config = storedConfig ? { ...storedConfig, waba_id: (await numberWabaId(supabase, userId, sale.whatsapp_number_id || null)) || storedConfig.waba_id } : null;
-  if (!config?.enabled || !config?.dataset_id || !config?.waba_id || !config?.access_token) {
+  const tokens = candidateTokens(config?.access_token, await numberAccessToken(supabase, userId, sale.whatsapp_number_id || null));
+  if (!config?.enabled || !config?.dataset_id || !config?.waba_id || tokens.length === 0) {
     const message = 'Venda registrada. Configure e ative Pixel e conversões Meta para este número nos Ajustes.';
     const { data: updated, error } = await supabase.from('crm_sales').update({ meta_status: 'pending', meta_error: message, processing_started_at: null, updated_at: new Date().toISOString() }).eq('id', sale.id).select('*').single();
     if (error) throw error;
@@ -197,14 +231,14 @@ export async function sendSaleConversion(supabase: any, userId: string, saleId: 
   if (claimError) throw claimError;
   if (!claimed) return { sale: publicSale(sale), attempted: false };
 
-  const postEvent = async (datasetId: string) => {
+  const postEvent = async (datasetId: string, token: string) => {
     const event = buildBusinessMessagingPurchaseEvent({
       datasetId, graphVersion: config.graph_api_version || 'v25.0', wabaId: config.waba_id,
       ctwaClid: attribution.ctwa_clid, saleId: sale.id, purchasedAt: sale.purchased_at, amount: Number(sale.amount),
     });
     const response = await fetchImpl(event.url, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${config.access_token}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(event.body), signal: AbortSignal.timeout(20_000),
     });
     const body = await response.json().catch(() => null);
@@ -214,15 +248,21 @@ export async function sendSaleConversion(supabase: any, userId: string, saleId: 
   let responseBody: any = null;
   let errorMessage = '';
   try {
-    let result = await postEvent(config.dataset_id);
+    // Recusas explícitas (permissão ou token) não são ambíguas: tentar o próximo token não duplica a compra.
+    let result = await postEvent(config.dataset_id, tokens[0]);
+    for (let i = 1; i < tokens.length && !result.ok && isPermissionError(result.body); i++) result = await postEvent(config.dataset_id, tokens[i]);
     // Recusa definitiva porque o Pixel não está ligado à WABA: a Meta manda usar o Dataset de POST /{waba}/dataset.
     // Uma recusa explícita não é ambígua, então reenviar uma vez para o Dataset correto não duplica a compra.
     if (!result.ok && result.body?.error && isDatasetNotLinkedError(result.body)) {
-      const linked = await resolveWabaDataset(fetchImpl, config.graph_api_version || 'v25.0', config.waba_id, config.access_token);
-      if (linked && linked !== String(config.dataset_id)) {
-        await supabase.from('crm_meta_conversion_settings').update({ dataset_id: linked, updated_at: new Date().toISOString() }).eq('id', config.id).eq('user_id', userId);
-        result = await postEvent(linked);
+      const linked = await resolveWabaDatasetWithTokens(fetchImpl, config.graph_api_version || 'v25.0', config.waba_id, tokens);
+      if (linked.datasetId !== String(config.dataset_id)) {
+        await supabase.from('crm_meta_conversion_settings').update({ dataset_id: linked.datasetId, updated_at: new Date().toISOString() }).eq('id', config.id).eq('user_id', userId);
       }
+      result = await postEvent(linked.datasetId, linked.token);
+    }
+    if (!result.ok && isPermissionError(result.body)) {
+      responseBody = result.body;
+      throw new Error(`${metaError(result.body, 'Sem permissão')} — ${PERMISSION_HELP}`);
     }
     responseBody = result.body;
     if (result.ok) responseStatus = 'sent';
@@ -326,14 +366,10 @@ export async function handleSalesConversionsAction(supabase: any, userId: string
     await assertOwnedNumber(supabase, userId, whatsappNumberId);
     const config = await getSettings(supabase, userId, whatsappNumberId);
     const wabaId = (await numberWabaId(supabase, userId, whatsappNumberId)) || config?.waba_id;
-    if (!config?.id || !config?.access_token) throw new Error('Salve o token deste número antes de buscar o Pixel do WhatsApp.');
+    const tokens = candidateTokens(config?.access_token, await numberAccessToken(supabase, userId, whatsappNumberId));
+    if (!config?.id || tokens.length === 0) throw new Error('Salve a integração deste número antes de buscar o Pixel do WhatsApp.');
     if (!wabaId) throw new Error('Este número ainda não tem a conta WhatsApp Business identificada. Reconecte o número.');
-    const response = await fetchImpl(`https://graph.facebook.com/${config.graph_api_version || 'v25.0'}/${wabaId}/dataset`, {
-      method: 'POST', headers: { Authorization: `Bearer ${config.access_token}` }, signal: AbortSignal.timeout(20_000),
-    });
-    const payload = await response.json().catch(() => null);
-    if (!response.ok || !payload?.id) throw new Error(metaError(payload, `A Meta não devolveu o Pixel do WhatsApp (HTTP ${response.status}).`));
-    const datasetId = String(payload.id);
+    const { datasetId } = await resolveWabaDatasetWithTokens(fetchImpl, config.graph_api_version || 'v25.0', wabaId, tokens);
     const update = { dataset_id: datasetId, waba_id: wabaId, last_test_status: 'connected', last_test_error: null, last_tested_at: new Date().toISOString(), updated_at: new Date().toISOString() };
     const { error } = await supabase.from('crm_meta_conversion_settings').update(update).eq('id', config.id).eq('user_id', userId);
     if (error) throw error;
@@ -343,27 +379,30 @@ export async function handleSalesConversionsAction(supabase: any, userId: string
     const whatsappNumberId = UUID.parse(params.whatsappNumberId);
     await assertOwnedNumber(supabase, userId, whatsappNumberId);
     const config = await getSettings(supabase, userId, whatsappNumberId);
-    if (!config?.dataset_id || !config?.access_token) throw new Error('Salve o Dataset ID e o token deste número antes de testar.');
+    const tokens = candidateTokens(config?.access_token, await numberAccessToken(supabase, userId, whatsappNumberId));
+    if (!config?.id || tokens.length === 0) throw new Error('Salve a integração deste número antes de testar.');
+    const wabaId = (await numberWabaId(supabase, userId, whatsappNumberId)) || config.waba_id;
     let status = 'failed';
     let message = '';
+    let datasetId = config.dataset_id ? String(config.dataset_id) : '';
+    let changed = false;
     try {
-      const response = await fetchImpl(`https://graph.facebook.com/${config.graph_api_version || 'v25.0'}/${config.dataset_id}?fields=id,name`, {
-        headers: { Authorization: `Bearer ${config.access_token}` }, signal: AbortSignal.timeout(20_000),
-      });
-      const payload = await response.json().catch(() => null);
-      if (response.ok && payload?.id) {
-        // Acessar o Pixel não basta: a compra do WhatsApp só é aceita no Dataset ligado à WABA deste número.
-        const wabaId = (await numberWabaId(supabase, userId, whatsappNumberId)) || config.waba_id;
-        const linked = wabaId ? await resolveWabaDataset(fetchImpl, config.graph_api_version || 'v25.0', wabaId, config.access_token) : null;
-        if (linked && linked !== String(config.dataset_id)) message = `Este Pixel não está ligado à conta WhatsApp deste número. O Pixel do WhatsApp é ${linked}; clique em "Buscar Pixel ligado ao WhatsApp automaticamente".`;
-        else status = 'connected';
-      }
-      else message = metaError(payload, `Não foi possível acessar o Dataset (HTTP ${response.status}).`);
+      if (!wabaId) throw new Error('Este número ainda não tem a conta WhatsApp Business identificada. Reconecte o número.');
+      // A compra do WhatsApp só é aceita no Dataset ligado à WABA deste número; ele passa a ser o Pixel salvo.
+      const linked = await resolveWabaDatasetWithTokens(fetchImpl, config.graph_api_version || 'v25.0', wabaId, tokens);
+      changed = linked.datasetId !== datasetId;
+      datasetId = linked.datasetId;
+      status = 'connected';
     } catch (error: any) {
-      message = String(error?.message || 'Falha de comunicação com a Meta.').slice(0, 700);
+      message = String(error?.message || 'Falha de comunicação com a Meta.').slice(0, 900);
     }
-    await supabase.from('crm_meta_conversion_settings').update({ last_test_status: status, last_test_error: status === 'connected' ? null : message, last_tested_at: new Date().toISOString() }).eq('id', config.id).eq('user_id', userId);
-    return { status: 200, body: { success: status === 'connected', status, error: status === 'connected' ? null : message, message: status === 'connected' ? 'Acesso ao Dataset confirmado. Uma venda real ainda é necessária para validar o evento Purchase.' : undefined } };
+    const update: Record<string, unknown> = { last_test_status: status, last_test_error: status === 'connected' ? null : message, last_tested_at: new Date().toISOString() };
+    if (status === 'connected' && changed) Object.assign(update, { dataset_id: datasetId, waba_id: wabaId, updated_at: new Date().toISOString() });
+    await supabase.from('crm_meta_conversion_settings').update(update).eq('id', config.id).eq('user_id', userId);
+    const okMessage = changed
+      ? `Conectado. O Pixel ligado ao WhatsApp deste número é ${datasetId} e foi salvo no lugar do anterior. Reenvie as vendas com falha.`
+      : 'Conectado: o Pixel está ligado à conta WhatsApp deste número. Uma venda real confirma o envio do Purchase.';
+    return { status: 200, body: { success: status === 'connected', status, datasetId: status === 'connected' ? datasetId : undefined, error: status === 'connected' ? null : message, message: status === 'connected' ? okMessage : undefined } };
   }
   return null;
 }

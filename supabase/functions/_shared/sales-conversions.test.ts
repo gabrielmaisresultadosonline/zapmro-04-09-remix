@@ -109,3 +109,19 @@ Deno.test('reconhece a recusa de Pixel sem WhatsApp associado e busca o Dataset 
   assertEquals(await resolveWabaDataset(stub, 'v25.0', '123', 'tok'), '999888777');
   assertEquals(url, 'https://graph.facebook.com/v25.0/123/dataset');
 });
+
+Deno.test('sem permissão no token colado, usa o token do número para buscar o Pixel do WhatsApp', async () => {
+  const { resolveWabaDatasetWithTokens, isPermissionError } = await import('./sales-conversions.ts');
+  const denied = { error: { message: '(#100) Missing Permission', code: 100 } };
+  assertEquals(isPermissionError(denied), true);
+  assertEquals(isPermissionError({ error: { message: 'Invalid parameter', code: 100 } }), false);
+  const used: string[] = [];
+  const stub = (async (_url: string, init: any) => {
+    const token = String(init.headers.Authorization).replace('Bearer ', '');
+    used.push(token);
+    return new Response(JSON.stringify(token === 'numero' ? { id: '555' } : denied), { status: token === 'numero' ? 200 : 403 });
+  }) as unknown as typeof fetch;
+  const result = await resolveWabaDatasetWithTokens(stub, 'v25.0', '123', ['pixel', 'numero']);
+  assertEquals(result, { datasetId: '555', token: 'numero' });
+  assertEquals(used, ['pixel', 'numero']);
+});

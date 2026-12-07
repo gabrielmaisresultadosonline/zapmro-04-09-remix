@@ -4516,9 +4516,10 @@ const CRM = () => {
     // Arquivo de áudio escolhido (MP3, M4A, AAC, AMR) vai como arquivo normal, sem conversão.
     // Qualquer arquivo escolhido em "Áudio" vai como está; só formatos que o
     // WhatsApp recusa (WAV, WebM, FLAC, WMA, AIFF) passam pela conversão.
+    const pickedFileName = file instanceof File ? file.name : '';
     const pickedAudioFile = type === 'audio' && !isVoice && file instanceof File;
     const unsupportedAudio = pickedAudioFile && (
-      /\.(wav|wave|webm|weba|flac|wma|aif|aiff|caf)$/i.test(file.name) ||
+      /\.(wav|wave|webm|weba|flac|wma|aif|aiff|caf)$/i.test(pickedFileName) ||
       /audio\/(wav|x-wav|wave|webm|flac|x-flac|x-ms-wma|aiff|x-aiff)/i.test(file.type || '')
     );
     const keepAudioFile = pickedAudioFile && !unsupportedAudio;
@@ -4849,8 +4850,10 @@ const CRM = () => {
     };
 
     try {
+      // Áudio enviado como arquivo (MP3 etc.) é reenviado como arquivo, sem virar gravado.
+      const resendAsFile = msg.metadata?.is_voice === false;
       // Tenta primeiro via VPS transcoder se disponível
-      if (metaSettings.vps_transcoder_url && metaSettings.vps_status !== 'offline') {
+      if (!resendAsFile && metaSettings.vps_transcoder_url && metaSettings.vps_status !== 'offline') {
         try {
           const vpsUrl = metaSettings.vps_transcoder_url.replace(/\/$/, '');
           const response = await fetch(`${vpsUrl}/send-voice`, {
@@ -4884,7 +4887,8 @@ const CRM = () => {
           to: targetWaId,
           ...numberScopePatch(),
           audioUrl: msg.media_url,
-          isVoice: true,
+          isVoice: !resendAsFile,
+          sendAsAudioFile: resendAsFile || undefined,
           skipLocalSave: true
         }
       });

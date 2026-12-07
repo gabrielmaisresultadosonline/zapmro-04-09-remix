@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
-import { buildBusinessMessagingPurchaseEvent, handleSalesConversionsAction, normalizeSaleAmount, purchaseEligibility, sendSaleConversion } from './sales-conversions.ts';
+import { isDatasetNotLinkedError, resolveWabaDataset, buildBusinessMessagingPurchaseEvent, handleSalesConversionsAction, normalizeSaleAmount, purchaseEligibility, sendSaleConversion } from './sales-conversions.ts';
 
 Deno.test('aceita valores em reais no formato brasileiro', () => {
   assertEquals(normalizeSaleAmount('R$ 1.234,56'), 1234.56);
@@ -98,4 +98,14 @@ Deno.test('um usuário não pode configurar o número de outro cadastro', async 
     supabase, '11111111-1111-4111-8111-111111111111', 'getMetaConversionSettings',
     { whatsappNumberId: '33333333-3333-4333-8333-333333333333' }, fetch,
   ));
+});
+
+Deno.test('reconhece a recusa de Pixel sem WhatsApp associado e busca o Dataset da WABA', async () => {
+  const meta = { error: { message: 'Enviaste "whatsapp_business_account_id" em user_data, mas o conjunto de dados não tem uma conta do WhatsApp Business associada.' } };
+  assertEquals(isDatasetNotLinkedError(meta), true);
+  assertEquals(isDatasetNotLinkedError({ error: { message: 'Invalid OAuth access token' } }), false);
+  let url = '';
+  const stub = (async (u: string) => { url = u; return new Response(JSON.stringify({ id: '999888777' }), { status: 200 }); }) as unknown as typeof fetch;
+  assertEquals(await resolveWabaDataset(stub, 'v25.0', '123', 'tok'), '999888777');
+  assertEquals(url, 'https://graph.facebook.com/v25.0/123/dataset');
 });

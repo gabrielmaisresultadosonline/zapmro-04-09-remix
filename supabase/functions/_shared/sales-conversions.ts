@@ -145,6 +145,20 @@ function metaError(payload: any, fallback: string) {
   return String(error?.error_user_msg || error?.message || fallback).slice(0, 700);
 }
 
+export function isDatasetNotLinkedError(body: any) {
+  const text = JSON.stringify(body?.error || '').toLowerCase();
+  return text.includes('whatsapp_business_account_id') || (text.includes('/dataset') && text.includes('whatsapp'));
+}
+
+export async function resolveWabaDataset(fetchImpl: typeof fetch, graphVersion: string, wabaId: string, token: string) {
+  const response = await fetchImpl(`https://graph.facebook.com/${graphVersion}/${wabaId}/dataset`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20_000),
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || !payload?.id) throw new Error(metaError(payload, `A Meta não devolveu o Pixel do WhatsApp (HTTP ${response.status}).`));
+  return String(payload.id);
+}
+
 export async function sendSaleConversion(supabase: any, userId: string, saleId: string, allowRetry: boolean, fetchImpl: typeof fetch) {
   const { data: sale, error: saleError } = await supabase.from('crm_sales').select('*').eq('id', saleId).eq('user_id', userId).maybeSingle();
   if (saleError) throw saleError;
@@ -183,22 +197,36 @@ export async function sendSaleConversion(supabase: any, userId: string, saleId: 
   if (claimError) throw claimError;
   if (!claimed) return { sale: publicSale(sale), attempted: false };
 
-  const event = buildBusinessMessagingPurchaseEvent({
-    datasetId: config.dataset_id, graphVersion: config.graph_api_version || 'v25.0', wabaId: config.waba_id,
-    ctwaClid: attribution.ctwa_clid, saleId: sale.id, purchasedAt: sale.purchased_at, amount: Number(sale.amount),
-  });
-  let responseStatus = 'failed';
-  let responseBody: any = null;
-  let errorMessage = '';
-  try {
+  const postEvent = async (datasetId: string) => {
+    const event = buildBusinessMessagingPurchaseEvent({
+      datasetId, graphVersion: config.graph_api_version || 'v25.0', wabaId: config.waba_id,
+      ctwaClid: attribution.ctwa_clid, saleId: sale.id, purchasedAt: sale.purchased_at, amount: Number(sale.amount),
+    });
     const response = await fetchImpl(event.url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${config.access_token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(event.body), signal: AbortSignal.timeout(20_000),
     });
-    responseBody = await response.json().catch(() => null);
-    if (response.ok && !responseBody?.error && Number(responseBody?.events_received ?? 1) > 0) responseStatus = 'sent';
-    else errorMessage = metaError(responseBody, `A Meta recusou a conversão (HTTP ${response.status}).`);
+    const body = await response.json().catch(() => null);
+    return { response, body, ok: response.ok && !body?.error && Number(body?.events_received ?? 1) > 0 };
+  };
+  let responseStatus = 'failed';
+  let responseBody: any = null;
+  let errorMessage = '';
+  try {
+    let result = await postEvent(config.dataset_id);
+    // Recusa definitiva porque o Pixel não está ligado à WABA: a Meta manda usar o Dataset de POST /{waba}/dataset.
+    // Uma recusa explícita não é ambígua, então reenviar uma vez para o Dataset correto não duplica a compra.
+    if (!result.ok && result.body?.error && isDatasetNotLinkedError(result.body)) {
+      const linked = await resolveWabaDataset(fetchImpl, config.graph_api_version || 'v25.0', config.waba_id, config.access_token);
+      if (linked && linked !== String(config.dataset_id)) {
+        await supabase.from('crm_meta_conversion_settings').update({ dataset_id: linked, updated_at: new Date().toISOString() }).eq('id', config.id).eq('user_id', userId);
+        result = await postEvent(linked);
+      }
+    }
+    responseBody = result.body;
+    if (result.ok) responseStatus = 'sent';
+    else errorMessage = metaError(responseBody, `A Meta recusou a conversão (HTTP ${result.response.status}).`);
   } catch (error: any) {
     // Nenhuma repetição automática: uma resposta ambígua exige reprocessamento manual.
     errorMessage = String(error?.message || 'Falha de comunicação com a Meta.').slice(0, 700);

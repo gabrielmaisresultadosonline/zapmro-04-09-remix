@@ -8,7 +8,7 @@ import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { CheckCircle2, ExternalLink, Loader2, RefreshCcw, Save, ShieldCheck } from 'lucide-react';
 
-const EMPTY = { datasetId: '', wabaId: '', graphApiVersion: 'v25.0', enabled: false, hasAccessToken: false, lastTestStatus: null, lastTestError: null, lastTestedAt: null };
+const EMPTY = { datasetId: '', wabaId: '', graphApiVersion: 'v25.0', enabled: false, hasAccessToken: false, lastTestStatus: null, lastTestError: null, lastTestedAt: null, numberWabaId: null as string | null };
 
 export function MetaConversionSettings({ whatsappNumberId, numberLabel }: { whatsappNumberId: string | null; numberLabel?: string }) {
   const { toast } = useToast();
@@ -45,7 +45,7 @@ export function MetaConversionSettings({ whatsappNumberId, numberLabel }: { what
       });
       if (error) throw error;
       if (!data?.success) throw new Error(data?.error || 'Não foi possível salvar.');
-      setSettings(data.settings);
+      setSettings({ ...EMPTY, ...data.settings });
       setAccessToken('');
       toast({ title: 'Pixel e conversões salvos', description: 'O token deste número ficou protegido no servidor.' });
       return true;
@@ -78,19 +78,20 @@ export function MetaConversionSettings({ whatsappNumberId, numberLabel }: { what
       <Alert>
         <ShieldCheck className="h-4 w-4" />
         <div className="space-y-2 text-xs leading-relaxed">
-          <p><strong>Você ainda precisa criar o Dataset e o token na Meta.</strong> Esta integração usa a Conversions API for Business Messaging, não apenas o Pixel da página de vendas.</p>
+          <p><strong>Use o mesmo Pixel da sua página de vendas.</strong> Na Meta, Pixel e Dataset são a mesma coisa: o número do Pixel é o Dataset ID. A diferença é só por onde o evento chega — o site envia pelo navegador; aqui o CRM envia a compra pelo servidor ligada ao clique no anúncio do WhatsApp.</p>
           <ol className="list-decimal space-y-1 pl-4">
-            <li>No Gerenciador de Eventos da Meta, crie ou selecione um Dataset vinculado à mesma WABA do WhatsApp.</li>
-            <li>No aplicativo da Meta, libere a API de Marketing e as permissões <strong>whatsapp_business_management</strong> e <strong>whatsapp_business_manage_events</strong>; depois gere o token com acesso ao Dataset.</li>
-            <li>Copie o Dataset ID, o token e o WABA ID para os campos abaixo, salve e teste.</li>
+            <li>No Gerenciador de Eventos, abra o seu Pixel → <strong>Configurações</strong> e copie o <strong>ID do Pixel</strong>.</li>
+            <li>Ainda nas configurações do Pixel, em <strong>Contas conectadas / Ativos conectados</strong>, conecte a conta do WhatsApp Business deste número.</li>
+            <li>Em <strong>API de Conversões → Gerar token de acesso</strong>, gere o token e cole abaixo.</li>
+            <li>O ID da conta WhatsApp (WABA) é preenchido automaticamente pelo número conectado.</li>
           </ol>
           <a href="https://developers.facebook.com/docs/marketing-api/conversions-api/business-messaging/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-primary underline">Abrir orientações oficiais da Meta <ExternalLink className="h-3 w-3" /></a>
         </div>
       </Alert>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5"><Label htmlFor="meta-dataset-id">Meta Dataset ID</Label><Input id="meta-dataset-id" inputMode="numeric" value={settings.datasetId} onChange={(event) => setSettings({ ...settings, datasetId: event.target.value.replace(/\D/g, '') })} placeholder="Ex.: 123456789012345" /></div>
-        <div className="space-y-1.5"><Label htmlFor="meta-waba-id">WABA ID</Label><Input id="meta-waba-id" inputMode="numeric" value={settings.wabaId} onChange={(event) => setSettings({ ...settings, wabaId: event.target.value.replace(/\D/g, '') })} placeholder="ID da conta WhatsApp Business" /></div>
+        <div className="space-y-1.5"><Label htmlFor="meta-dataset-id">Pixel ID (Dataset ID)</Label><Input id="meta-dataset-id" inputMode="numeric" value={settings.datasetId} onChange={(event) => setSettings({ ...settings, datasetId: event.target.value.replace(/\D/g, '') })} placeholder="Ex.: 123456789012345" /></div>
+        <div className="space-y-1.5"><Label htmlFor="meta-waba-id">WABA ID (automático)</Label>{settings.numberWabaId ? <Input id="meta-waba-id" value={settings.numberWabaId} readOnly disabled /> : <Input id="meta-waba-id" inputMode="numeric" value={settings.wabaId} onChange={(event) => setSettings({ ...settings, wabaId: event.target.value.replace(/\D/g, '') })} placeholder="Não identificado — informe manualmente" />}<p className="text-[11px] text-muted-foreground">{settings.numberWabaId ? 'Puxado do número conectado.' : 'Este número não tem a conta identificada; reconectar resolve.'}</p></div>
         <div className="space-y-1.5"><Label htmlFor="meta-graph-version">Versão da Graph API</Label><Input id="meta-graph-version" value={settings.graphApiVersion} onChange={(event) => setSettings({ ...settings, graphApiVersion: event.target.value.trim() })} placeholder="v25.0" /></div>
         <div className="space-y-1.5"><Label htmlFor="meta-conversion-token">Token de acesso</Label><Input id="meta-conversion-token" type="password" autoComplete="off" value={accessToken} onChange={(event) => setAccessToken(event.target.value)} placeholder={settings.hasAccessToken ? 'Token salvo — preencha só para substituir' : 'Cole o token da Meta'} /><p className="text-[11px] text-muted-foreground">O token salvo nunca é exibido ou devolvido ao navegador.</p></div>
       </div>

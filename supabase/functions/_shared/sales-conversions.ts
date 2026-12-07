@@ -119,6 +119,12 @@ async function getSettings(supabase: any, userId: string, whatsappNumberId: stri
   return data;
 }
 
+async function numberWabaId(supabase: any, userId: string, whatsappNumberId: string | null) {
+  if (!whatsappNumberId) return null;
+  const { data } = await supabase.from('crm_whatsapp_numbers').select('meta_waba_id').eq('id', whatsappNumberId).eq('user_id', userId).maybeSingle();
+  return data?.meta_waba_id ? String(data.meta_waba_id) : null;
+}
+
 async function assertOwnedNumber(supabase: any, userId: string, whatsappNumberId: string) {
   const { data, error } = await supabase.from('crm_whatsapp_numbers').select('id').eq('id', whatsappNumberId).eq('user_id', userId).maybeSingle();
   if (error) throw error;
@@ -160,7 +166,8 @@ export async function sendSaleConversion(supabase: any, userId: string, saleId: 
     return { sale: publicSale(updated), attempted: false };
   }
 
-  const config = await getSettings(supabase, userId, sale.whatsapp_number_id || null);
+  const storedConfig = await getSettings(supabase, userId, sale.whatsapp_number_id || null);
+  const config = storedConfig ? { ...storedConfig, waba_id: (await numberWabaId(supabase, userId, sale.whatsapp_number_id || null)) || storedConfig.waba_id } : null;
   if (!config?.enabled || !config?.dataset_id || !config?.waba_id || !config?.access_token) {
     const message = 'Venda registrada. Configure e ative Pixel e conversões Meta para este número nos Ajustes.';
     const { data: updated, error } = await supabase.from('crm_sales').update({ meta_status: 'pending', meta_error: message, processing_started_at: null, updated_at: new Date().toISOString() }).eq('id', sale.id).select('*').single();
@@ -210,7 +217,7 @@ export async function handleSalesConversionsAction(supabase: any, userId: string
   if (action === 'getMetaConversionSettings') {
     const whatsappNumberId = UUID.parse(params.whatsappNumberId);
     await assertOwnedNumber(supabase, userId, whatsappNumberId);
-    return { status: 200, body: { success: true, settings: publicSettings(await getSettings(supabase, userId, whatsappNumberId)) } };
+    return { status: 200, body: { success: true, settings: { ...publicSettings(await getSettings(supabase, userId, whatsappNumberId)), numberWabaId: await numberWabaId(supabase, userId, whatsappNumberId) } } };
   }
   if (action === 'getContactSales') {
     const contactId = UUID.parse(params.contactId);
@@ -253,7 +260,10 @@ export async function handleSalesConversionsAction(supabase: any, userId: string
     const parsed = SettingsSchema.parse(params.settings);
     const current = await getSettings(supabase, userId, whatsappNumberId);
     const accessToken = parsed.accessToken || current?.access_token || null;
-    if (parsed.enabled && (!parsed.datasetId || !parsed.wabaId || !accessToken)) throw new Error('Para ativar, informe Dataset ID, WABA ID e token de acesso.');
+    const autoWaba = await numberWabaId(supabase, userId, whatsappNumberId);
+    if (autoWaba) parsed.wabaId = autoWaba;
+    if (parsed.enabled && !parsed.wabaId) throw new Error('Este número ainda não tem a conta WhatsApp Business identificada. Reconecte o número e tente de novo.');
+    if (parsed.enabled && (!parsed.datasetId || !accessToken)) throw new Error('Para ativar, informe o Pixel ID e o token de acesso.');
     const row = {
       user_id: userId, whatsapp_number_id: whatsappNumberId, dataset_id: parsed.datasetId || null, waba_id: parsed.wabaId || null,
       graph_api_version: parsed.graphApiVersion, enabled: parsed.enabled,
@@ -264,7 +274,7 @@ export async function handleSalesConversionsAction(supabase: any, userId: string
       ? await supabase.from('crm_meta_conversion_settings').update(row).eq('id', current.id).eq('user_id', userId)
       : await supabase.from('crm_meta_conversion_settings').insert(row);
     if (error) throw error;
-    return { status: 200, body: { success: true, settings: publicSettings({ ...(current || {}), ...row, access_token: accessToken }) } };
+    return { status: 200, body: { success: true, settings: { ...publicSettings({ ...(current || {}), ...row, access_token: accessToken }), numberWabaId: autoWaba } } };
   }
   if (action === 'testMetaConversionConnection') {
     const whatsappNumberId = UUID.parse(params.whatsappNumberId);

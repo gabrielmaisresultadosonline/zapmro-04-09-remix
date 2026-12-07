@@ -2,8 +2,9 @@
 
 - [x] Registrar status comercial e compras aprovadas na ficha do contato, com origem histórica dos anúncios e envio idempotente à Conversions API for Business Messaging.
 - [x] Criar ajustes protegidos de Dataset/token/WABA, orientação de configuração e teste de conexão sem expor o token.
-- [x] Validar sete regras, confirmação simulada, token oculto, desktop/celular, tipagem e compilação.
-- [ ] Aplicar migração 151 e validar Dataset, token e Purchase reais na VPS: depende da atualização externa e das credenciais Meta do usuário.
+- [x] Validar nove regras, incluindo isolamento por usuário/número, confirmação simulada, token oculto, desktop/celular, tipagem e compilação.
+- [ ] Aplicar migrações 151 e 152 e validar Dataset, token e Purchase reais na VPS: depende da atualização externa e das credenciais Meta do usuário.
+- [x] Isolar Dataset, token e envios de Purchase por usuário e por número de WhatsApp, sem reutilizar credenciais entre números.
 
 - [x] Diferenciar as áreas de boas-vindas e números por cor e oferecer vídeo pequeno, médio e tela cheia; conferido com vídeo de teste em desktop/celular (acesso real ao CRM depende da sessão externa).
 

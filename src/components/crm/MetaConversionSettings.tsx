@@ -10,7 +10,7 @@ import { CheckCircle2, ExternalLink, Loader2, RefreshCcw, Save, ShieldCheck } fr
 
 const EMPTY = { datasetId: '', wabaId: '', graphApiVersion: 'v25.0', enabled: false, hasAccessToken: false, lastTestStatus: null, lastTestError: null, lastTestedAt: null };
 
-export function MetaConversionSettings() {
+export function MetaConversionSettings({ whatsappNumberId, numberLabel }: { whatsappNumberId: string | null; numberLabel?: string }) {
   const { toast } = useToast();
   const [settings, setSettings] = useState<any>(EMPTY);
   const [accessToken, setAccessToken] = useState('');
@@ -20,9 +20,13 @@ export function MetaConversionSettings() {
 
   useEffect(() => {
     let active = true;
+    setSettings(EMPTY);
+    setAccessToken('');
+    if (!whatsappNumberId) { setLoading(false); return () => { active = false; }; }
+    setLoading(true);
     (async () => {
       try {
-        const { data, error } = await supabase.functions.invoke('meta-whatsapp-crm', { body: { action: 'getMetaConversionSettings' } });
+        const { data, error } = await supabase.functions.invoke('meta-whatsapp-crm', { body: { action: 'getMetaConversionSettings', whatsappNumberId } });
         if (error) throw error;
         if (!data?.success) throw new Error(data?.error || 'Não foi possível carregar a integração.');
         if (active) setSettings({ ...EMPTY, ...data.settings });
@@ -31,19 +35,19 @@ export function MetaConversionSettings() {
       } finally { if (active) setLoading(false); }
     })();
     return () => { active = false; };
-  }, [toast]);
+  }, [toast, whatsappNumberId]);
 
   const save = async () => {
     setSaving(true);
     try {
       const { data, error } = await supabase.functions.invoke('meta-whatsapp-crm', {
-        body: { action: 'saveMetaConversionSettings', settings: { datasetId: settings.datasetId || null, wabaId: settings.wabaId || null, graphApiVersion: settings.graphApiVersion, enabled: settings.enabled, accessToken } },
+        body: { action: 'saveMetaConversionSettings', whatsappNumberId, settings: { datasetId: settings.datasetId || null, wabaId: settings.wabaId || null, graphApiVersion: settings.graphApiVersion, enabled: settings.enabled, accessToken } },
       });
       if (error) throw error;
       if (!data?.success) throw new Error(data?.error || 'Não foi possível salvar.');
       setSettings(data.settings);
       setAccessToken('');
-      toast({ title: 'Pixel e conversões salvos', description: 'O token ficou protegido no servidor.' });
+      toast({ title: 'Pixel e conversões salvos', description: 'O token deste número ficou protegido no servidor.' });
       return true;
     } catch (error: any) {
       toast({ title: 'Não foi possível salvar', description: error?.message || String(error), variant: 'destructive' });
@@ -54,7 +58,7 @@ export function MetaConversionSettings() {
   const test = async () => {
     setTesting(true);
     try {
-      const { data, error } = await supabase.functions.invoke('meta-whatsapp-crm', { body: { action: 'testMetaConversionConnection' } });
+      const { data, error } = await supabase.functions.invoke('meta-whatsapp-crm', { body: { action: 'testMetaConversionConnection', whatsappNumberId } });
       if (error) throw error;
       if (!data?.success) throw new Error(data?.error || 'A conexão falhou.');
       setSettings((previous: any) => ({ ...previous, lastTestStatus: 'connected', lastTestError: null, lastTestedAt: new Date().toISOString() }));
@@ -65,10 +69,12 @@ export function MetaConversionSettings() {
     } finally { setTesting(false); }
   };
 
+  if (!whatsappNumberId) return <Alert>Selecione um número de WhatsApp para configurar sua própria integração.</Alert>;
   if (loading) return <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando integração...</div>;
 
   return (
     <div className="space-y-5">
+      <p className="rounded-lg border bg-muted/30 px-3 py-2 text-xs">Configuração exclusiva do número <strong>{numberLabel || 'selecionado'}</strong>. Ela não é usada pelos outros números deste cadastro.</p>
       <Alert>
         <ShieldCheck className="h-4 w-4" />
         <div className="space-y-2 text-xs leading-relaxed">

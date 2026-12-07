@@ -1,5 +1,5 @@
-import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
-import { buildBusinessMessagingPurchaseEvent, normalizeSaleAmount, purchaseEligibility, sendSaleConversion } from './sales-conversions.ts';
+import { assertEquals, assertRejects } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
+import { buildBusinessMessagingPurchaseEvent, handleSalesConversionsAction, normalizeSaleAmount, purchaseEligibility, sendSaleConversion } from './sales-conversions.ts';
 
 Deno.test('aceita valores em reais no formato brasileiro', () => {
   assertEquals(normalizeSaleAmount('R$ 1.234,56'), 1234.56);
@@ -59,4 +59,43 @@ Deno.test('venda já enviada nunca gera outro Purchase no reprocessamento', asyn
   assertEquals(requests, 0);
   assertEquals(result.attempted, false);
   assertEquals(result.sale?.meta_status, 'sent');
+});
+
+Deno.test('Dataset e token são consultados somente para o usuário e número selecionados', async () => {
+  const userId = '11111111-1111-4111-8111-111111111111';
+  const numberId = '22222222-2222-4222-8222-222222222222';
+  const filters: Array<{ table: string; field: string; value: unknown }> = [];
+  const supabase = {
+    from: (table: string) => {
+      const query: any = {
+        select: () => query,
+        eq: (field: string, value: unknown) => { filters.push({ table, field, value }); return query; },
+        maybeSingle: async () => ({ data: table === 'crm_whatsapp_numbers' ? { id: numberId } : null, error: null }),
+      };
+      return query;
+    },
+  };
+  const result = await handleSalesConversionsAction(supabase, userId, 'getMetaConversionSettings', { whatsappNumberId: numberId }, fetch);
+  assertEquals(result?.status, 200);
+  assertEquals(filters.filter((item) => item.table === 'crm_meta_conversion_settings'), [
+    { table: 'crm_meta_conversion_settings', field: 'user_id', value: userId },
+    { table: 'crm_meta_conversion_settings', field: 'whatsapp_number_id', value: numberId },
+  ]);
+});
+
+Deno.test('um usuário não pode configurar o número de outro cadastro', async () => {
+  const supabase = {
+    from: () => {
+      const query: any = {
+        select: () => query,
+        eq: () => query,
+        maybeSingle: async () => ({ data: null, error: null }),
+      };
+      return query;
+    },
+  };
+  await assertRejects(() => handleSalesConversionsAction(
+    supabase, '11111111-1111-4111-8111-111111111111', 'getMetaConversionSettings',
+    { whatsappNumberId: '33333333-3333-4333-8333-333333333333' }, fetch,
+  ));
 });

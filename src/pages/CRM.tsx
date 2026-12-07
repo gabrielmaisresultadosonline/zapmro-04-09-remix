@@ -10686,7 +10686,7 @@ const CRM = () => {
                           </div>
                         </AccordionTrigger>
                         <AccordionContent className="px-6 pb-6 pt-4 border-t">
-                          <MetaConversionSettings />
+                          <MetaConversionSettings whatsappNumberId={activeNumberId} numberLabel={metaSettings.meta_display_phone_number} />
                         </AccordionContent>
                       </AccordionItem>
 

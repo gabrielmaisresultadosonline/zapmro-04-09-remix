@@ -1,6 +1,6 @@
 ## Decisões de arquitetura
 
-- Contact sales and CTWA attribution use service-only owner-scoped tables; Purchase sends use stable sale UUIDs, atomic claims and no automatic retry after ambiguous Meta responses.
+- Contact sales and CTWA attribution use service-only owner-scoped tables; Meta conversion credentials are isolated per user and WhatsApp number, and Purchase sends use stable sale UUIDs, atomic claims and no automatic retry after ambiguous responses.
 
 - AI reply timing is stored per WhatsApp number and debounced in a service-only PostgreSQL queue; the host ticker claims due replies atomically, superseded generations cannot send, and ambiguous failures are never automatically retried.
 

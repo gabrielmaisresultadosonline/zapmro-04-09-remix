@@ -111,10 +111,18 @@ export async function recordContactAdAttribution(supabase: any, input: {
   if (error && error.code !== '23505') throw error;
 }
 
-async function getSettings(supabase: any, userId: string) {
-  const { data, error } = await supabase.from('crm_meta_conversion_settings').select('*').eq('user_id', userId).maybeSingle();
+async function getSettings(supabase: any, userId: string, whatsappNumberId: string | null) {
+  let query = supabase.from('crm_meta_conversion_settings').select('*').eq('user_id', userId);
+  query = whatsappNumberId ? query.eq('whatsapp_number_id', whatsappNumberId) : query.is('whatsapp_number_id', null);
+  const { data, error } = await query.maybeSingle();
   if (error) throw error;
   return data;
+}
+
+async function assertOwnedNumber(supabase: any, userId: string, whatsappNumberId: string) {
+  const { data, error } = await supabase.from('crm_whatsapp_numbers').select('id').eq('id', whatsappNumberId).eq('user_id', userId).maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error('Número de WhatsApp não encontrado neste cadastro.');
 }
 
 function publicSettings(row: any) {
@@ -152,9 +160,9 @@ export async function sendSaleConversion(supabase: any, userId: string, saleId: 
     return { sale: publicSale(updated), attempted: false };
   }
 
-  const config = await getSettings(supabase, userId);
+  const config = await getSettings(supabase, userId, sale.whatsapp_number_id || null);
   if (!config?.enabled || !config?.dataset_id || !config?.waba_id || !config?.access_token) {
-    const message = 'Venda registrada. Configure e ative Pixel e conversões Meta nos Ajustes para enviar o evento.';
+    const message = 'Venda registrada. Configure e ative Pixel e conversões Meta para este número nos Ajustes.';
     const { data: updated, error } = await supabase.from('crm_sales').update({ meta_status: 'pending', meta_error: message, processing_started_at: null, updated_at: new Date().toISOString() }).eq('id', sale.id).select('*').single();
     if (error) throw error;
     return { sale: publicSale(updated), attempted: false };
@@ -199,7 +207,11 @@ export async function sendSaleConversion(supabase: any, userId: string, saleId: 
 }
 
 export async function handleSalesConversionsAction(supabase: any, userId: string, action: string, params: any, fetchImpl: typeof fetch = fetch) {
-  if (action === 'getMetaConversionSettings') return { status: 200, body: { success: true, settings: publicSettings(await getSettings(supabase, userId)) } };
+  if (action === 'getMetaConversionSettings') {
+    const whatsappNumberId = UUID.parse(params.whatsappNumberId);
+    await assertOwnedNumber(supabase, userId, whatsappNumberId);
+    return { status: 200, body: { success: true, settings: publicSettings(await getSettings(supabase, userId, whatsappNumberId)) } };
+  }
   if (action === 'getContactSales') {
     const contactId = UUID.parse(params.contactId);
     return { status: 200, body: { success: true, summary: await getContactSalesSummary(supabase, userId, contactId) } };
@@ -236,23 +248,29 @@ export async function handleSalesConversionsAction(supabase: any, userId: string
     return { status: 200, body: { success: true, sale: conversion.sale, summary: sale ? await getContactSalesSummary(supabase, userId, sale.contact_id) : null } };
   }
   if (action === 'saveMetaConversionSettings') {
+    const whatsappNumberId = UUID.parse(params.whatsappNumberId);
+    await assertOwnedNumber(supabase, userId, whatsappNumberId);
     const parsed = SettingsSchema.parse(params.settings);
-    const current = await getSettings(supabase, userId);
+    const current = await getSettings(supabase, userId, whatsappNumberId);
     const accessToken = parsed.accessToken || current?.access_token || null;
     if (parsed.enabled && (!parsed.datasetId || !parsed.wabaId || !accessToken)) throw new Error('Para ativar, informe Dataset ID, WABA ID e token de acesso.');
     const row = {
-      user_id: userId, dataset_id: parsed.datasetId || null, waba_id: parsed.wabaId || null,
+      user_id: userId, whatsapp_number_id: whatsappNumberId, dataset_id: parsed.datasetId || null, waba_id: parsed.wabaId || null,
       graph_api_version: parsed.graphApiVersion, enabled: parsed.enabled,
       last_test_status: null, last_test_error: null, last_tested_at: null,
       ...(parsed.accessToken ? { access_token: accessToken } : {}), updated_at: new Date().toISOString(),
     };
-    const { error } = await supabase.from('crm_meta_conversion_settings').upsert(row, { onConflict: 'user_id' });
+    const { error } = current?.id
+      ? await supabase.from('crm_meta_conversion_settings').update(row).eq('id', current.id).eq('user_id', userId)
+      : await supabase.from('crm_meta_conversion_settings').insert(row);
     if (error) throw error;
     return { status: 200, body: { success: true, settings: publicSettings({ ...(current || {}), ...row, access_token: accessToken }) } };
   }
   if (action === 'testMetaConversionConnection') {
-    const config = await getSettings(supabase, userId);
-    if (!config?.dataset_id || !config?.access_token) throw new Error('Salve o Dataset ID e o token antes de testar.');
+    const whatsappNumberId = UUID.parse(params.whatsappNumberId);
+    await assertOwnedNumber(supabase, userId, whatsappNumberId);
+    const config = await getSettings(supabase, userId, whatsappNumberId);
+    if (!config?.dataset_id || !config?.access_token) throw new Error('Salve o Dataset ID e o token deste número antes de testar.');
     let status = 'failed';
     let message = '';
     try {
@@ -265,7 +283,7 @@ export async function handleSalesConversionsAction(supabase: any, userId: string
     } catch (error: any) {
       message = String(error?.message || 'Falha de comunicação com a Meta.').slice(0, 700);
     }
-    await supabase.from('crm_meta_conversion_settings').update({ last_test_status: status, last_test_error: status === 'connected' ? null : message, last_tested_at: new Date().toISOString() }).eq('user_id', userId);
+    await supabase.from('crm_meta_conversion_settings').update({ last_test_status: status, last_test_error: status === 'connected' ? null : message, last_tested_at: new Date().toISOString() }).eq('id', config.id).eq('user_id', userId);
     return { status: 200, body: { success: status === 'connected', status, error: status === 'connected' ? null : message, message: status === 'connected' ? 'Acesso ao Dataset confirmado. Uma venda real ainda é necessária para validar o evento Purchase.' : undefined } };
   }
   return null;

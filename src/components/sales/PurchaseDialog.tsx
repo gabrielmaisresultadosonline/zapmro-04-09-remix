@@ -62,11 +62,12 @@ const fbTrack = async (
   } catch (_) { /* noop */ }
 };
 
-export type PlanKey = "mensal" | "semestral" | "anual";
+export type PlanKey = "mensal" | "trimestral" | "semestral" | "anual";
 
 const PLAN_INFO: Record<PlanKey, { label: string; amount: number; sub: string }> = {
   mensal: { label: "Plano Mensal", amount: 97, sub: "R$ 97/mês por número" },
-  semestral: { label: "Plano 6 Meses", amount: 397, sub: "R$ 397 à vista • ou 6x de R$ 77 por número" },
+  trimestral: { label: "Plano 3 Meses", amount: 247, sub: "R$ 247 à vista • ou 3x de R$ 82 por número" },
+  semestral: { label: "Plano 6 Meses", amount: 447, sub: "R$ 447 à vista • ou 6x de R$ 74 por número" },
   anual: { label: "Plano Anual (1 ano)", amount: 597, sub: "R$ 597 à vista • ou 12x de R$ 61 por número" },
 };
 

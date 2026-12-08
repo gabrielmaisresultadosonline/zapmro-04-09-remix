@@ -64,7 +64,11 @@ serve(async (req) => {
   }
 
   try {
-    const accessToken = Deno.env.get('META_CONVERSIONS_API_TOKEN');
+    const body: RequestBody = await req.json();
+    const requestedPixel = body.pixel_id || DEFAULT_PIXEL_ID;
+    // O pixel do ZapMRO (/vendas e cadastro do CRM) tem token próprio.
+    const accessToken = (requestedPixel === DEFAULT_PIXEL_ID ? Deno.env.get('ZAPMRO_PIXEL_TOKEN') : undefined)
+      || Deno.env.get('META_CONVERSIONS_API_TOKEN');
     
     if (!accessToken) {
       console.error('[META-CONVERSIONS] Access token not configured');
@@ -74,7 +78,6 @@ serve(async (req) => {
       );
     }
 
-    const body: RequestBody = await req.json();
     console.log('[META-CONVERSIONS] Received event:', body.event_name, body.event_id);
 
     // Build user_data object

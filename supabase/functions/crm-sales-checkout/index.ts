@@ -12,7 +12,8 @@ const INFINITEPAY_URL = "https://api.checkout.infinitepay.io/links";
 
 const PLANS: Record<string, { label: string; amount: number }> = {
   mensal: { label: "Plano Mensal", amount: 97 },
-  semestral: { label: "Plano 6 Meses", amount: 397 },
+  trimestral: { label: "Plano 3 Meses", amount: 247 },
+  semestral: { label: "Plano 6 Meses", amount: 447 },
   anual: { label: "Plano Anual (1 ano)", amount: 597 },
 };
 

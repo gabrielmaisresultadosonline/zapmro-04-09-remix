@@ -9,6 +9,7 @@ import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { Checkbox } from '@/components/ui/checkbox';
 import MetaApiTermsDialog from '@/components/MetaApiTermsDialog';
+import { trackZapmro } from '@/lib/zapmroSalesPixel';
 
 const LOGIN_TIMEOUT_MS = 60000;
 
@@ -58,6 +59,7 @@ const CRMLogin = () => {
    const [termsOpen, setTermsOpen] = useState(false);
    const [termsAccepted, setTermsAccepted] = useState(false);
    const location = useLocation();
+   useEffect(() => { void trackZapmro('PageView'); }, []);
    useEffect(() => {
      const params = new URLSearchParams(location.search);
      if (params.get('mode') === 'register') {
@@ -102,6 +104,7 @@ const CRMLogin = () => {
         });
         
         if (signUpError) throw signUpError;
+        if (authData.user) void trackZapmro('Lead', { email, phone: whatsapp });
         
          if (authData.user) {
            // Check if there are any profiles yet

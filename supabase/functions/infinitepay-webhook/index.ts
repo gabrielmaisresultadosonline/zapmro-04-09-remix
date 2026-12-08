@@ -283,7 +283,7 @@ serve(async (req) => {
         }).eq("id", crmOrder.id);
         // Grant CRM access on the profile
         try {
-          const planDays: Record<string, number> = { mensal: 30, semestral: 180, anual: 365 };
+          const planDays: Record<string, number> = { mensal: 30, trimestral: 90, semestral: 180, anual: 365 };
           const days = planDays[crmOrder.plan] ?? 30;
           await supabase.rpc("grant_crm_access", {
             p_email: crmOrder.email,

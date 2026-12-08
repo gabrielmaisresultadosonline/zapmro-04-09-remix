@@ -8,7 +8,8 @@ import { BookOpen } from "lucide-react";
 import PurchaseDialog, { type PlanKey } from "@/components/sales/PurchaseDialog";
 import HomeHeroVideo from "@/components/sales/HomeHeroVideo";
 import WindowRulesSection from "@/components/sales/WindowRulesSection";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { trackZapmro } from "@/lib/zapmroSalesPixel";
  import whatsappGirlBgImg from "@/assets/whatsapp-meta-hero.png";
  const metaBgImg = "https://images.unsplash.com/photo-1620712943543-bcc4688e7485?auto=format&fit=crop&q=80&w=2000";
 const professionalButtonsImg = "https://images.unsplash.com/photo-1516321497487-e288fb19713f?auto=format&fit=crop&q=80&w=800";
@@ -16,15 +17,13 @@ const interactiveChatImg = "https://images.unsplash.com/photo-1522202176988-6627
 const productCarouselImg = "https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&q=80&w=800";
 const appDashboardImg = "https://images.unsplash.com/photo-1675271591211-126ad94e495d?auto=format&fit=crop&q=80&w=800";
 
-// Contato comercial exibido no botão flutuante de WhatsApp da página de vendas.
-const SALES_WHATSAPP_NUMBER = "555192835863"; // 51 9283-5863
-const SALES_WHATSAPP_MESSAGE = "Vim pelo site do zapmro !";
  
   const Sales = () => {
      const [buyOpen, setBuyOpen] = useState(false);
      const [buyPlan, setBuyPlan] = useState<PlanKey>("mensal");
       const [menuOpen, setMenuOpen] = useState(false);
      const openBuy = (p: PlanKey) => { setBuyPlan(p); setBuyOpen(true); };
+     useEffect(() => { void trackZapmro("PageView"); }, []);
     // Promoção sem juros vale até 31/12/2026 (horário de Brasília); depois troca sozinha para "Feliz 2027".
     const semJuros = new Date() < new Date("2027-01-01T00:00:00-03:00");
    const features = [
@@ -723,7 +722,7 @@ const SALES_WHATSAPP_MESSAGE = "Vim pelo site do zapmro !";
              <p className="mt-1 text-sm md:text-base font-semibold">Comece o ano vendendo mais com a API Oficial</p>
              </>)}
            </div>
-           <div className="grid md:grid-cols-3 gap-6 max-w-6xl mx-auto">
+           <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-6 max-w-7xl mx-auto">
              {/* Mensal */}
              <Card className="rounded-3xl border-slate-200 overflow-hidden shadow-xl hover:shadow-2xl transition-shadow flex flex-col">
                <CardHeader className="p-8 text-center pb-0">
@@ -753,6 +752,36 @@ const SALES_WHATSAPP_MESSAGE = "Vim pelo site do zapmro !";
                </CardFooter>
              </Card>
 
+             {/* Trimestral */}
+             <Card className="rounded-3xl border-slate-200 overflow-hidden shadow-xl hover:shadow-2xl transition-shadow flex flex-col">
+               <CardHeader className="p-8 text-center pb-0">
+                 <CardTitle className="text-2xl">3 Meses</CardTitle>
+                 <CardDescription>Para testar a escala</CardDescription>
+                 <div className="mt-6">
+                    <span className="text-sm text-slate-500 block">à vista</span>
+                    <span className="text-4xl font-bold text-green-600">R$ 247</span>
+                  </div>
+                  <p className="mt-2 text-sm font-medium text-green-700 bg-green-50 py-2 rounded-lg">
+                    Ou em até 3x de <span className="text-lg font-bold">R$ 82</span> por número
+                  </p>
+               </CardHeader>
+               <CardContent className="p-8 flex-1">
+                 <ul className="space-y-3">
+                   {["Tudo do plano Mensal", "Economia no trimestre", "Suporte Prioritário", "Onboarding guiado"].map(item => (
+                     <li key={item} className="flex items-center gap-3">
+                       <Check className="w-5 h-5 text-green-500 shrink-0" />
+                       <span className="text-slate-600">{item}</span>
+                     </li>
+                   ))}
+                 </ul>
+               </CardContent>
+               <CardFooter className="p-8 pt-0">
+                 <Button onClick={() => openBuy("trimestral")} variant="outline" className="w-full py-6 rounded-xl border-green-600 text-green-600 hover:bg-green-50">
+                   Assinar 3 Meses
+                 </Button>
+               </CardFooter>
+             </Card>
+
              {/* 6 meses - destaque */}
              <Card className="rounded-3xl border-green-500 overflow-hidden shadow-2xl relative md:scale-105 z-10 bg-white text-slate-900 flex flex-col">
                <div className="absolute top-0 right-0 bg-green-500 text-white text-xs font-bold px-4 py-1 rounded-bl-xl uppercase tracking-wider">
@@ -764,15 +793,15 @@ const SALES_WHATSAPP_MESSAGE = "Vim pelo site do zapmro !";
                  <CardDescription>Equilíbrio ideal</CardDescription>
                  <div className="mt-6">
                     <span className="text-sm text-slate-500 block">à vista</span>
-                    <span className="text-4xl font-bold text-green-600">R$ 397</span>
+                    <span className="text-4xl font-bold text-green-600">R$ 447</span>
                   </div>
                   <p className="mt-2 text-sm font-medium text-green-700 bg-green-50 py-2 rounded-lg">
-                    {semJuros ? <>Ou em até 12x <b>sem juros</b> de <span className="text-lg font-bold">R$ 33,08</span></> : <>Ou em até 6x de <span className="text-lg font-bold">R$ 77</span></>} por número
+                    Ou em até 6x de <span className="text-lg font-bold">R$ 74</span> por número
                   </p>
                </CardHeader>
                <CardContent className="p-8 flex-1">
                  <ul className="space-y-3">
-                   {["Tudo do plano Mensal", "Economia de ~52%", "Suporte VIP", "Onboarding guiado", "Acesso a novidades"].map(item => (
+                   {["Tudo do plano Mensal", "Economia de ~23%", "Suporte VIP", "Onboarding guiado", "Acesso a novidades"].map(item => (
                      <li key={item} className="flex items-center gap-3">
                        <Check className="w-5 h-5 text-green-500 shrink-0" />
                        <span className="text-slate-700 font-medium">{item}</span>
@@ -817,6 +846,15 @@ const SALES_WHATSAPP_MESSAGE = "Vim pelo site do zapmro !";
                  </Button>
                </CardFooter>
              </Card>
+           </div>
+           <div className="max-w-7xl mx-auto mt-8 rounded-3xl border border-slate-200 bg-white shadow-xl p-8 flex flex-col md:flex-row items-center justify-between gap-6 text-center md:text-left">
+             <div>
+               <h3 className="text-2xl font-bold text-slate-900">Precisa de mais números conectados?</h3>
+               <p className="mt-2 text-slate-600">Entre em contato conosco e montamos um plano sob medida para sua empresa.</p>
+             </div>
+             <Button asChild className="py-6 px-8 rounded-xl bg-green-600 hover:bg-green-700 text-white shrink-0">
+               <Link to="/crm/login?mode=register">Entre em contato conosco</Link>
+             </Button>
            </div>
          </div>
        </section>
@@ -889,20 +927,6 @@ const SALES_WHATSAPP_MESSAGE = "Vim pelo site do zapmro !";
            </div>
          </div>
        </footer>
-        {/* Botão flutuante de WhatsApp — mensagem pré-preenchida */}
-        <a
-          href={`https://wa.me/${SALES_WHATSAPP_NUMBER}?text=${encodeURIComponent(SALES_WHATSAPP_MESSAGE)}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`Falar no WhatsApp: ${SALES_WHATSAPP_MESSAGE}`}
-          className="group fixed bottom-5 right-5 z-50 flex items-center gap-3 rounded-full bg-green-500 px-5 py-3 text-white shadow-xl shadow-green-500/30 ring-1 ring-green-600/40 transition-all hover:scale-105 hover:bg-green-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-700 focus-visible:ring-offset-2"
-        >
-          <span className="pointer-events-none absolute inset-0 -z-10 animate-ping rounded-full bg-green-500/40 [animation-duration:2.5s]" />
-          <svg viewBox="0 0 32 32" aria-hidden="true" className="h-6 w-6 fill-current">
-            <path d="M16.003 3C9.383 3 4 8.383 4 15.003c0 2.648.873 5.097 2.35 7.078L4 29l7.12-2.29a11.94 11.94 0 0 0 4.883 1.04h.004C22.627 27.75 28 22.367 28 15.747 28 9.127 22.62 3 16.003 3Zm0 21.9a9.86 9.86 0 0 1-5.02-1.374l-.36-.213-4.22 1.356 1.37-4.103-.235-.377a9.84 9.84 0 0 1-1.51-5.25c0-5.456 4.44-9.895 9.9-9.895 2.64 0 5.12 1.03 6.99 2.9a9.83 9.83 0 0 1 2.9 6.99c0 5.46-4.44 9.9-9.815 9.961Zm5.43-7.41c-.297-.15-1.757-.868-2.03-.967-.273-.1-.471-.149-.67.15-.198.298-.768.967-.942 1.166-.173.199-.347.224-.645.075-.297-.15-1.257-.463-2.393-1.477-.884-.789-1.48-1.764-1.654-2.062-.173-.298-.018-.459.13-.608.134-.133.298-.347.447-.521.15-.174.199-.298.298-.497.1-.199.05-.373-.025-.522-.075-.149-.67-1.614-.918-2.21-.242-.58-.487-.501-.67-.51l-.572-.01a1.1 1.1 0 0 0-.793.372c-.273.298-1.04 1.017-1.04 2.48 0 1.462 1.065 2.875 1.213 3.074.15.199 2.096 3.2 5.077 4.487.71.307 1.264.49 1.696.628.713.227 1.363.195 1.876.118.572-.085 1.757-.718 2.005-1.412.248-.694.248-1.29.174-1.413-.074-.124-.272-.199-.57-.348Z" />
-          </svg>
-          <span className="text-sm font-bold leading-tight">Falar no WhatsApp</span>
-        </a>
 
         <PurchaseDialog open={buyOpen} onOpenChange={setBuyOpen} plan={buyPlan} />
 

@@ -36,6 +36,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
+import { OPEN_API_KEY_SETTINGS_EVENT, consumeApiKeySettingsFlag } from "@/lib/apiKeyHint";
 import { supabase } from "@/integrations/supabase/client";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { 
@@ -628,6 +629,21 @@ const CRM = () => {
     useEffect(() => {
       try { localStorage.setItem('crm_active_tab', activeTab); } catch {}
     }, [activeTab]);
+    const [aiEngineAccordion, setAiEngineAccordion] = useState<string>('');
+    useEffect(() => {
+      const open = () => {
+        setActiveTab('ai-agent');
+        setAiEngineAccordion('motor');
+        setTimeout(() => {
+          const el = document.getElementById('openai-api-key-input');
+          el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          (el as HTMLInputElement | null)?.focus();
+        }, 400);
+      };
+      if (consumeApiKeySettingsFlag()) open();
+      window.addEventListener(OPEN_API_KEY_SETTINGS_EVENT, open);
+      return () => window.removeEventListener(OPEN_API_KEY_SETTINGS_EVENT, open);
+    }, []);
    const [userRole, setUserRole] = useState<string | null>(null);
   // Multi-WhatsApp: quantidade liberada pelo admin e número ativo escolhido.
   const [maxWhatsAppNumbers, setMaxWhatsAppNumbers] = useState<number>(1);
@@ -9089,7 +9105,7 @@ const CRM = () => {
                     </CardContent>
                   </Card>
 
-                  <Accordion type="single" collapsible className="w-full space-y-4">
+                  <Accordion type="single" collapsible value={aiEngineAccordion} onValueChange={setAiEngineAccordion} className="w-full space-y-4">
                     <TranslationSettings value={translation.settings} onChange={translation.setSettings}/>
                     <AccordionItem value="motor" className="border-none">
                       <Card className="rounded-2xl shadow-sm border overflow-hidden">
@@ -9108,6 +9124,7 @@ const CRM = () => {
                             <div className="space-y-2">
                               <Label className="text-sm font-bold">OpenAI API Key</Label>
                               <Input 
+                                id="openai-api-key-input"
                                 type="password"
                                 placeholder="sk-..."
                                 value={metaSettings.openai_api_key}

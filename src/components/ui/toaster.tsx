@@ -1,4 +1,5 @@
 import { useToast } from "@/hooks/use-toast";
+import { isApiKeyMessage, openApiKeySettings } from "@/lib/apiKeyHint";
 import { Toast, ToastClose, ToastDescription, ToastProvider, ToastTitle, ToastViewport } from "@/components/ui/toast";
 
 export function Toaster() {
@@ -12,6 +13,18 @@ export function Toaster() {
             <div className="grid gap-1">
               {title && <ToastTitle>{title}</ToastTitle>}
               {description && <ToastDescription>{description}</ToastDescription>}
+              {isApiKeyMessage(title, description) && (
+                <>
+                  <p className="text-xs opacity-90">Problema na chave/token da API. Configure ou troque a chave na aba Agente IA → Motor da IA.</p>
+                  <button
+                    type="button"
+                    onClick={openApiKeySettings}
+                    className="mt-1 w-fit rounded-md bg-white px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-white/90"
+                  >
+                    Configurar token da API
+                  </button>
+                </>
+              )}
             </div>
             {action}
             <ToastClose />

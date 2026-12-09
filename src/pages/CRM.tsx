@@ -9448,7 +9448,8 @@ const CRM = () => {
               <ConversationRulesGuide />
             )}
 
-            {activeTab === 'templates' && (
+            {activeTab === 'templates' && isTrialPlan && <PaidFeatureLock feature="templates" />}
+            {activeTab === 'templates' && !isTrialPlan && (
               <ScrollArea className="flex-1 p-4 md:p-8 bg-muted/5">
                 <div className="max-w-7xl mx-auto space-y-6 md:space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
                   <div className="flex flex-col sm:flex-row justify-between sm:items-center bg-card p-4 md:p-6 rounded-2xl border shadow-sm gap-4">

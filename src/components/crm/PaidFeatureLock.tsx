@@ -2,7 +2,7 @@ import { Crown, Lock, Megaphone, Bot, Check, MessageCircle } from "lucide-react"
 import { Button } from "@/components/ui/button";
 
 export interface PaidFeatureLockProps {
-  feature: "broadcast" | "ai";
+  feature: "broadcast" | "ai" | "templates";
 }
 
 const COPY = {
@@ -10,6 +10,11 @@ const COPY = {
     icon: Megaphone,
     title: "Disparo em massa",
     text: "Envie templates, mensagens e fluxos para centenas de contatos de uma vez, com pausa, retomada e histórico completo.",
+  },
+  templates: {
+    icon: Megaphone,
+    title: "Templates do WhatsApp",
+    text: "Crie e gerencie modelos oficiais aprovados pela Meta para disparos e mensagens fora da janela de 24h.",
   },
   ai: {
     icon: Bot,
@@ -40,7 +45,7 @@ export function PaidFeatureLock({ feature }: PaidFeatureLockProps) {
         <div className="p-6 space-y-4">
           <p className="text-sm font-semibold text-foreground">No teste grátis você já pode usar:</p>
           <ul className="space-y-2 text-sm text-muted-foreground">
-            {["Conversas e atendimento pelo CRM", "Fluxos automáticos e templates já aprovados", "Contatos, etiquetas e Kanban"].map((t) => (
+            {["Conversas e atendimento pelo CRM", "Fluxos automáticos", "Contatos, etiquetas e Kanban"].map((t) => (
               <li key={t} className="flex items-center gap-2"><Check className="w-4 h-4 text-primary" aria-hidden /> {t}</li>
             ))}
           </ul>

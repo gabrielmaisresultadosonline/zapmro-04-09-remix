@@ -94,8 +94,8 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
             .select("role, trial_ends_at, access_until, is_paid")
             .eq("user_id", user.id)
             .maybeSingle(),
-          new Promise<{ data: null; error: null }>((resolve) => {
-            window.setTimeout(() => resolve({ data: null, error: null }), 3000);
+          new Promise<{ data: null; error: { message: string } }>((resolve) => {
+            window.setTimeout(() => resolve({ data: null, error: { message: "timeout" } }), 8000);
           }),
         ]);
         const { data: profile, error: profileError } = profileResult;
@@ -104,6 +104,13 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
           console.error("[AccessGate] Erro ao carregar perfil:", profileError);
           // Se houver erro no banco, permitimos acesso temporário ou forçamos logout se for fatal
           // Aqui vamos assumir grandfathered se não conseguirmos ler, para não travar o usuário
+        }
+
+        console.info("[AccessGate] plano:", { role: profile?.role, is_paid: profile?.is_paid, access_until: profile?.access_until, trial_ends_at: profile?.trial_ends_at, erro: profileError?.message });
+        if (profileError || !profile) {
+          // Sem conseguir confirmar pagamento: CRM abre, mas recursos pagos ficam travados.
+          if (!cancel) setStatus({ kind: "allowed", mode: "trial" });
+          return;
         }
 
         if (profile?.role === "super_admin" || profile?.role === "admin") {
@@ -128,7 +135,7 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
           // Sem plano pago e sem data de teste = cadastro novo que ainda não
           // conectou o WhatsApp (o teste de 2 dias começa na conexão). Recursos
           // pagos ficam travados igual ao teste.
-          if (!cancel) setStatus({ kind: "allowed", mode: profile ? "trial" : "grandfathered" });
+          if (!cancel) setStatus({ kind: "allowed", mode: "trial" });
           return;
         }
         if (trialEnds > now) {

@@ -7624,6 +7624,9 @@ async function fetchAndStoreIncomingMedia(
     }
 
     if (action === 'createTemplate') {
+      if (await isTrialOnlyUser(supabase, settings?.user_id || userId)) {
+        return jsonResponse({ success: false, code: 'PAID_PLAN_REQUIRED', error: 'Criar templates está disponível apenas nos planos pagos. Compre um plano para liberar.' }, 403);
+      }
       if (!scopedNumberId) {
         return jsonResponse({ success: false, code: 'WHATSAPP_NUMBER_REQUIRED', error: 'Selecione o WhatsApp antes de criar o template.' }, 400);
       }

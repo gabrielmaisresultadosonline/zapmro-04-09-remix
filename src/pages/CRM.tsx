@@ -109,7 +109,8 @@ import {
      BookOpen,
      ChevronUp,
      ChevronDown,
-     Braces
+     Braces,
+     Lock
    } from "lucide-react";
 import * as LucideIcons from 'lucide-react';
 const Instagram = (LucideIcons as any).Instagram || Camera;
@@ -122,6 +123,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import TemplateBuilder from "@/components/whatsapp/TemplateBuilder";
+import MetaPricingCalculator from "@/components/whatsapp/MetaPricingCalculator";
 import TemplateVariablesDialog, { loadDefaultTemplatePreset } from "@/components/whatsapp/TemplateVariablesDialog";
 import {
   TemplateSendConfig,
@@ -9418,7 +9420,12 @@ const CRM = () => {
               </ScrollArea>
             )}
 
-            {activeTab === 'broadcast' && isTrialPlan && <PaidFeatureLock feature="broadcast" />}
+            {activeTab === 'broadcast' && isTrialPlan && (
+              <div className="flex-1 overflow-auto">
+                <div className="max-w-xl mx-auto px-4 pt-4 md:pt-8"><MetaPricingCalculator defaultCategory="MARKETING" defaultQuantity={contacts?.length || 100} /></div>
+                <PaidFeatureLock feature="broadcast" />
+              </div>
+            )}
             {activeTab === 'broadcast' && !isTrialPlan && (
               <Broadcaster key={activeNumberId || "default"} 
                 templates={templates} 
@@ -9460,6 +9467,11 @@ const CRM = () => {
                         <RefreshCcw className={cn("w-3.5 h-3.5 md:w-4 md:h-4 mr-2", syncingTemplates && "animate-spin")} />
                         Sincronizar Meta
                       </Button>
+                      {isTrialPlan ? (
+                        <Button asChild variant="outline" className="flex-1 sm:flex-none h-10 text-xs md:text-sm font-bold rounded-xl">
+                          <a href="/vendas#precos"><Lock className="w-3.5 h-3.5 md:w-4 md:h-4 mr-2" /> Novo Template: compre um plano para liberar</a>
+                        </Button>
+                      ) : (
                       <Dialog>
                         <DialogTrigger asChild>
                           <Button className="flex-1 sm:flex-none h-10 bg-[#00a884] hover:bg-[#008f6f] shadow-lg shadow-[#00a884]/20 text-xs md:text-sm font-bold rounded-xl transition-all active:scale-95">
@@ -9476,6 +9488,7 @@ const CRM = () => {
                           </ScrollArea>
                         </DialogContent>
                       </Dialog>
+                      )}
                     </div>
                   </div>
 

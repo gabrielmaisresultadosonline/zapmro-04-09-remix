@@ -40,12 +40,12 @@ export function PaidFeatureLock({ feature }: PaidFeatureLockProps) {
         <div className="p-6 space-y-4">
           <p className="text-sm font-semibold text-foreground">No teste grátis você já pode usar:</p>
           <ul className="space-y-2 text-sm text-muted-foreground">
-            {["Conversas e atendimento pelo CRM", "Fluxos automáticos e templates", "Contatos, etiquetas e Kanban"].map((t) => (
+            {["Conversas e atendimento pelo CRM", "Fluxos automáticos e templates já aprovados", "Contatos, etiquetas e Kanban"].map((t) => (
               <li key={t} className="flex items-center gap-2"><Check className="w-4 h-4 text-primary" aria-hidden /> {t}</li>
             ))}
           </ul>
           <p className="text-sm text-muted-foreground">
-            Disparo em massa e Agente I.A. são liberados automaticamente assim que você assina qualquer plano pago.
+            Disparo em massa, criação de templates e Agente I.A. são liberados automaticamente assim que você assina qualquer plano pago.
           </p>
           <div className="flex flex-col sm:flex-row gap-2 pt-2">
             <Button asChild className="flex-1">

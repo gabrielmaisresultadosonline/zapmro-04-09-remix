@@ -125,8 +125,10 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
           return;
         }
         if (!profile?.trial_ends_at) {
-          // Grandfathered (registered before trial system)
-          if (!cancel) setStatus({ kind: "allowed", mode: "grandfathered" });
+          // Sem plano pago e sem data de teste = cadastro novo que ainda não
+          // conectou o WhatsApp (o teste de 2 dias começa na conexão). Recursos
+          // pagos ficam travados igual ao teste.
+          if (!cancel) setStatus({ kind: "allowed", mode: profile ? "trial" : "grandfathered" });
           return;
         }
         if (trialEnds > now) {
@@ -272,9 +274,12 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
       <OnlinePresence />
       {status.mode === "trial" && (
 
-        <div className="fixed top-0 inset-x-0 z-50 bg-amber-500 text-white text-center text-sm font-semibold py-2 px-4 shadow">
-          🎁 Teste grátis: {status.daysLeft} dia{status.daysLeft === 1 ? "" : "s"} restante{status.daysLeft === 1 ? "" : "s"} —{" "}
-          <a href="/vendas#precos" className="underline">assine agora</a> para não perder o acesso.
+        <div className="fixed top-0 inset-x-0 z-50 bg-red-600 text-white text-center text-sm font-semibold py-2 px-4 shadow">
+          🔒 {status.daysLeft !== undefined
+            ? <>Teste grátis: {status.daysLeft} dia{status.daysLeft === 1 ? "" : "s"} restante{status.daysLeft === 1 ? "" : "s"}</>
+            : <>Teste grátis: os 2 dias começam quando você conectar o WhatsApp</>}
+          {" "}— Disparo em massa, criação de templates e Agente I.A. só nos planos pagos.{" "}
+          <a href="/vendas#precos" className="underline">Compre um plano para liberar</a>
         </div>
       )}
       {status.mode === "paid" && status.daysLeft !== undefined && status.daysLeft <= 3 && (

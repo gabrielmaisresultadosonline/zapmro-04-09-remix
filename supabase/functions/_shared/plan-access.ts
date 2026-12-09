@@ -27,7 +27,8 @@ export async function isTrialOnlyUser(supabase: any, userId?: string | null): Pr
     if (data && data.role !== 'admin' && data.role !== 'super_admin') {
       const paidUntil = data.access_until ? new Date(data.access_until).getTime() : 0;
       const paidActive = data.is_paid === true && paidUntil > Date.now();
-      trial = !paidActive && !data.is_paid && Boolean(data.trial_ends_at);
+      // Sem pagamento = recursos pagos travados (inclui cadastro que ainda não iniciou o teste).
+      trial = !paidActive && !data.is_paid;
     }
     cache.set(userId, { trial, at: Date.now() });
     return trial;

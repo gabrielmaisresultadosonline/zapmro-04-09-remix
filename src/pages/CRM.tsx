@@ -6241,6 +6241,11 @@ const CRM = () => {
                         )}
                         <item.icon className={cn("w-5 h-5 transition-transform group-hover:scale-110", activeTab === item.id ? "text-[#00a884]" : "text-white/50")} />
                         <span className="font-semibold text-sm">{item.label}</span>
+                        {isTrialPlan && ['broadcast', 'templates', 'ai-agent'].includes(item.id) && (
+                          <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white" title="Compre um plano para liberar">
+                            <Lock className="w-3 h-3" aria-hidden /> Plano pago
+                          </span>
+                        )}
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                   ))}

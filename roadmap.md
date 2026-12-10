@@ -117,3 +117,8 @@
 - [x] Explicar no guia Regras do CRM a cobrança por mensagem de out/2026: 1.000 grátis por número/mês, R$ 0,0350 depois e envio pelo celular fora da cobrança da API.
 
 - [x] Reorganizar início do CRM conforme referência e adicionar três vídeos independentes no Cadastro Inicial.
+
+- [x] Corrigir a capa dos anúncios de vídeo na conversa; capa e fallback conferidos isoladamente em computador/celular.
+- [x] Adicionar opção Google por conta para salvar todos os contatos, mantendo somente renomeados quando desligada e preservando o CRM.
+- [x] Validar dez regras de contatos/capa, verificação Deno e compilação; registrar migração 153 para a VPS.
+- [ ] Aplicar migração 153 e conferir envio real dos contatos ao Google e anúncio real na VPS: depende da atualização externa e da sessão/conta Google do usuário.

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ExternalLink, Megaphone, Video } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { adMediaCandidates } from "@/lib/adReferralMedia";
 
 export interface AdReferralData {
   source_url?: string;
@@ -23,14 +24,11 @@ export interface AdReferralCardProps {
 }
 
 export const AdReferralCard = ({ referral }: AdReferralCardProps) => {
-  const [mediaFailed, setMediaFailed] = useState(false);
-  const mediaUrl = referral.persisted_media_url
-    || referral.thumbnail_url
-    || referral.image_url
-    || referral.video_url;
-  const isVideo = referral.persisted_media_type === "video"
-    || (!referral.thumbnail_url && !referral.image_url && !!referral.video_url)
-    || referral.media_type === "video";
+  const [candidateIndex, setCandidateIndex] = useState(0);
+  const candidates = adMediaCandidates(referral);
+  const media = candidates[candidateIndex];
+  const mediaUrl = media?.url;
+  const isVideo = media?.type === 'video';
   const suggestedText = referral.welcome_message?.text?.trim();
   const Wrapper = referral.source_url ? "a" : "div";
 
@@ -45,24 +43,28 @@ export const AdReferralCard = ({ referral }: AdReferralCardProps) => {
       )}
       title={referral.source_url ? "Abrir anúncio original" : "Anúncio de origem"}
     >
-      {!mediaFailed && mediaUrl ? (
+      {mediaUrl ? (
         isVideo ? (
           <video
+            key={mediaUrl}
             src={mediaUrl}
+            poster={referral.thumbnail_url || referral.image_url}
             className="aspect-video w-full bg-muted object-cover"
             controls
             muted
             playsInline
-            preload="metadata"
-            onError={() => setMediaFailed(true)}
+            preload="auto"
+            onLoadedData={event => { if (event.currentTarget.currentTime === 0) event.currentTarget.currentTime = 0.1; }}
+            onError={() => setCandidateIndex(index => index + 1)}
           />
         ) : (
           <img
+            key={mediaUrl}
             src={mediaUrl}
             alt={referral.headline ? `Anúncio: ${referral.headline}` : "Imagem do anúncio de origem"}
             className="aspect-video w-full bg-muted object-cover"
             loading="lazy"
-            onError={() => setMediaFailed(true)}
+            onError={() => setCandidateIndex(index => index + 1)}
           />
         )
       ) : (

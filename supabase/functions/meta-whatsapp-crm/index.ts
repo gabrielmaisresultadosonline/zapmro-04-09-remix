@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { isTrialOnlyUser } from '../_shared/plan-access.ts';
+import { canExportGoogleContact, googleExportName } from '../_shared/google-contact-policy.ts';
 import { expandSettingsPerNumber, mergeNumberSettings, loadNumberSettings } from '../_shared/number-settings.ts'
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.42.0"
 import { collectConversations, tickPromptJobs, LOW_VOLUME_CONVERSATIONS, LOW_VOLUME_MESSAGES, PROMPT_JOB_DAYS } from "../_shared/prompt-builder.ts"
@@ -4323,11 +4324,12 @@ async function pushPendingContactsToGoogle(supabase: any, userId: string, settin
   // SELECT allowed both executions to create the same Google contact.
   const claimToken = crypto.randomUUID();
   const { data: claimedContacts, error: claimError } = await supabase.rpc(
-    'claim_crm_contacts_for_google_sync',
+    'claim_crm_contacts_for_google_sync_v2',
     {
       p_user_id: userId,
       p_limit: Math.min(Math.max(limit, 1), 500),
       p_claim_token: claimToken,
+      p_account_ids: accounts.map((account: any) => account.id),
     },
   );
 
@@ -4392,14 +4394,9 @@ async function pushPendingContactsToGoogle(supabase: any, userId: string, settin
 
   let remaining = uniqueClaimedContacts
     .filter((c: any) => {
-      const name = (c.name || '').trim();
-      if (!name) return false;
-      if (name === (c.wa_id || '').trim()) return false;
-      // Só sobe ao Google quem o usuário renomeou (ou alterou após sincronizar).
-      const meta = (c.metadata || {}) as Record<string, unknown>;
-      const renamed = meta.user_renamed === true || meta.user_renamed === 'true';
-      const dirty = meta.google_dirty === true || meta.google_dirty === 'true';
-      return dirty || (!c.google_sync_account_id && renamed);
+      return accounts.some((account: any) =>
+        (!googleAccountBox(account) || googleAccountBox(account) === c.whatsapp_number_id)
+        && canExportGoogleContact(c, account.save_all_contacts === true));
     })
     .map((c: any) => {
       if (c.google_sync_account_id && !activeAccountIds.has(c.google_sync_account_id)) {
@@ -4433,7 +4430,8 @@ async function pushPendingContactsToGoogle(supabase: any, userId: string, settin
     const accountBox = googleAccountBox(account);
     const inScope = (c: any) => !accountBox || c.whatsapp_number_id === accountBox;
     const forThisAccount = remaining.filter((c: any) =>
-      inScope(c) && (!c.google_sync_account_id || c.google_sync_account_id === account.id)
+      inScope(c) && canExportGoogleContact(c, account.save_all_contacts === true)
+      && (!c.google_sync_account_id || c.google_sync_account_id === account.id)
     );
     const skippedForOtherAccounts = remaining.filter((c: any) => !forThisAccount.includes(c));
     if (forThisAccount.length === 0) {
@@ -4540,7 +4538,7 @@ async function pushPendingContactsToGoogle(supabase: any, userId: string, settin
           const ref = googleContactsByPhone.get(canonicalPhone) || null;
           const resourceName = ref?.resourceName || null;
           const crmName = String(contact.name || '').trim();
-          const isRealName = crmName.length > 0 && crmName !== String(contact.wa_id || '').trim();
+          const isRealName = canExportGoogleContact(contact, false);
 
           // Renomeou no CRM? O nome sobe para a mesma conta Google, sempre —
           // inclusive quando o contato já havia sido exportado antes.
@@ -4615,7 +4613,7 @@ async function pushPendingContactsToGoogle(supabase: any, userId: string, settin
           body: JSON.stringify({
             contacts: chunk.map((c: any) => ({
               contactPerson: {
-                names: [{ givenName: c.name || c.wa_id }],
+                names: [{ givenName: googleExportName(c) }],
                 phoneNumbers: [{ value: c.wa_id, type: 'mobile' }],
               },
             })),
@@ -4675,7 +4673,7 @@ async function pushPendingContactsToGoogle(supabase: any, userId: string, settin
                     method: 'POST',
                     headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                      names: [{ givenName: single.name || single.wa_id }],
+                      names: [{ givenName: googleExportName(single) }],
                       phoneNumbers: [{ value: single.wa_id, type: 'mobile' }],
                     }),
                   });

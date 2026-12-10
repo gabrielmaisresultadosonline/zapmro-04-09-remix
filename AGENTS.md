@@ -1,5 +1,8 @@
 ## Decisões de arquitetura
 
+- Google export eligibility is enforced in atomic SQL claims and per-account sender policy; opt-in includes unnamed contacts without deleting CRM records or crossing number scopes.
+- Ad cover selection follows the actual selected asset type, prioritizing images with ordered fallbacks before video frames so video referrals never render thumbnails as videos.
+
 - Contact sales and CTWA attribution use service-only owner-scoped tables; Meta conversion credentials are isolated per user and WhatsApp number, and Purchase sends use stable sale UUIDs, atomic claims and no automatic retry after ambiguous responses.
 
 - AI reply timing is stored per WhatsApp number and debounced in a service-only PostgreSQL queue; the host ticker claims due replies atomically, superseded generations cannot send, and ambiguous failures are never automatically retried.

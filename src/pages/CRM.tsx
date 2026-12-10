@@ -1081,7 +1081,7 @@ const CRM = () => {
   const [webhooks, setWebhooks] = useState<any[]>([]);
   const [isNewWebhookDialogOpen, setIsNewWebhookDialogOpen] = useState(false);
   const [newWebhook, setNewWebhook] = useState({ name: '', response_type: 'text' as 'text' | 'template', template_id: '', secret_token: '', is_active: true, default_status: 'new' });
-  const [googleAccounts, setGoogleAccounts] = useState<Array<{ id: string; email: string; auto_sync: boolean; connection_status?: string | null; last_sync_error?: string | null; whatsapp_number_id?: string | null; share_all_numbers?: boolean }>>([]);
+  const [googleAccounts, setGoogleAccounts] = useState<Array<{ id: string; email: string; auto_sync: boolean; save_all_contacts?: boolean; connection_status?: string | null; last_sync_error?: string | null; whatsapp_number_id?: string | null; share_all_numbers?: boolean }>>([]);
   /** Liga/desliga o compartilhamento dos contatos de uma conta Google com todos os WhatsApps. */
   const handleToggleGoogleShare = async (accountId: string, share: boolean) => {
     const boxId = activeNumberIdRef.current;
@@ -2990,7 +2990,7 @@ const CRM = () => {
       // Busca todas as contas Google conectadas (até 3)
       let { data: googleAccsRaw, error: googleAccsError } = await (supabase as any)
         .from('crm_google_accounts')
-        .select('id, email, auto_sync, connection_status, last_sync_error, whatsapp_number_id, share_all_numbers')
+        .select('id, email, auto_sync, save_all_contacts, connection_status, last_sync_error, whatsapp_number_id, share_all_numbers')
         .eq('user_id', user.id)
         .order('created_at', { ascending: true });
       if (googleAccsError) {
@@ -3239,6 +3239,25 @@ const CRM = () => {
       toast({ title: "Conta Google desconectada" });
     } catch (err: any) {
       toast({ title: "Erro ao desconectar", description: err.message, variant: "destructive" });
+    }
+  };
+
+  const handleToggleSaveAllContacts = async (accountId: string, checked: boolean) => {
+    try {
+      const { error } = await supabase.from('crm_google_accounts')
+        .update({ save_all_contacts: checked, auto_sync: true, updated_at: new Date().toISOString() } as any)
+        .eq('id', accountId);
+      if (error) throw error;
+      setGoogleAccounts(prev => prev.map(account => account.id === accountId
+        ? { ...account, save_all_contacts: checked, auto_sync: true } : account));
+      toast({ title: checked ? 'Todos os contatos serão salvos no Google' : 'Somente contatos com nome salvo manualmente irão ao Google' });
+      const { data, error: syncError } = await supabase.functions.invoke('meta-whatsapp-crm', {
+        body: { action: 'syncPendingToGoogle', targetAccountId: accountId },
+      });
+      if (syncError || data?.lastError) toast({ title: 'Opção salva; envio ao Google pendente', description: data?.lastError || syncError?.message, variant: 'destructive' });
+      void fetchContacts();
+    } catch (error: any) {
+      toast({ title: 'Não foi possível salvar a opção', description: error.message, variant: 'destructive' });
     }
   };
 
@@ -9871,6 +9890,17 @@ const CRM = () => {
                                       {!acc.whatsapp_number_id || acc.share_all_numbers ? 'Compartilhada com todos os WhatsApps' : 'Só contatos deste WhatsApp'}
                                     </label>
                                   )}
+                                  <label className="mt-2 flex items-start gap-2 text-xs cursor-pointer">
+                                    <Switch
+                                      aria-label={`Salvar todos os contatos recebidos e iniciados em ${acc.email}`}
+                                      checked={acc.save_all_contacts === true}
+                                      onCheckedChange={checked => void handleToggleSaveAllContacts(acc.id, checked)}
+                                    />
+                                    <span>Salvar todos os contatos recebidos e iniciados</span>
+                                  </label>
+                                  <p className="mt-1 text-[11px] text-muted-foreground">
+                                    {acc.save_all_contacts ? 'Sem nome: salvo pelo número no Google.' : 'Google: somente nomes salvos manualmente.'} Todos permanecem no CRM.
+                                  </p>
                                 </div>
                               </div>
 
@@ -11596,7 +11626,7 @@ const CRM = () => {
                   const { error } = await supabase.from('crm_contacts').insert([{
                     name: contactToView.name,
                     wa_id: contactToView.wa_id,
-                    metadata: contactToView.metadata,
+                    metadata: { ...(contactToView.metadata || {}), user_renamed: !!String(contactToView.name || '').trim(), google_dirty: true },
                     status: 'new',
                     source_type: 'system',
                     ...numberScopePatch(),
@@ -11604,6 +11634,9 @@ const CRM = () => {
                   if (error) {
                     toast({ title: "Erro ao criar contato", variant: "destructive" });
                     return;
+                  }
+                  if (googleContactsEnabled) {
+                    supabase.functions.invoke('meta-whatsapp-crm', { body: { action: 'syncPendingToGoogle' } }).catch(() => {});
                   }
                 }
                 toast({ title: id ? "Contato atualizado!" : "Contato criado!" });

@@ -106,6 +106,8 @@ async function transcodeToMetaMp4(
   videoBitrate: number,
   audioBitrate: number,
   onProgress?: CompressProgress,
+  maxSide = 1280,
+  preset = 'veryfast',
 ) {
   const progressHandler = ({ progress }: { progress: number }) => {
     if (Number.isFinite(progress)) {
@@ -124,7 +126,10 @@ async function transcodeToMetaMp4(
       '-c:v', 'libx264',
       '-profile:v', 'baseline',
       '-level', '4.0',
-      '-preset', 'veryfast',
+      // Limita o maior lado e garante dimensões pares (yuv420p exige), sem distorcer.
+      '-vf', `scale='if(gte(iw,ih),min(${maxSide},iw),-2)':'if(gte(iw,ih),-2,min(${maxSide},ih))',scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p`,
+      '-r', '30',
+      '-preset', preset,
       '-b:v', String(videoBitrate),
       '-maxrate', String(Math.floor(videoBitrate * 1.25)),
       '-bufsize', String(Math.floor(videoBitrate * 2)),
@@ -136,7 +141,7 @@ async function transcodeToMetaMp4(
       '-brand', 'mp42',
       '-f', 'mp4',
       outputName,
-    ], 180_000);
+    ], -1);
 
     if (exitCode !== 0) {
       throw new Error('Não foi possível converter o vídeo para MP4 compatível com a Meta. Tente cortar alguns segundos e comprimir novamente.');
@@ -193,7 +198,17 @@ export async function compressVideoForWhatsApp(
     for (let attempt = 0; attempt < 4; attempt += 1) {
       const outputName = `output-${Date.now()}-${attempt}.mp4`;
       onProgress?.(attempt === 0 ? 1 : 5);
-      await transcodeToMetaMp4(ffmpeg, inputName, outputName, startTime, dur, targetBitrate, audioBitrate, onProgress);
+      try {
+        await transcodeToMetaMp4(ffmpeg, inputName, outputName, startTime, dur, targetBitrate, audioBitrate, onProgress);
+      } catch (firstErr) {
+        // Segunda tentativa mais leve (resolução menor, preset mais rápido) antes de desistir.
+        await ffmpeg.deleteFile(outputName).catch(() => undefined);
+        try {
+          await transcodeToMetaMp4(ffmpeg, inputName, outputName, startTime, dur, targetBitrate, audioBitrate, onProgress, 854, 'ultrafast');
+        } catch {
+          throw firstErr;
+        }
+      }
       await assertMp4HasVideoStream(ffmpeg, outputName);
       const bytes = await readFfmpegFileAsBytes(ffmpeg, outputName);
       await ffmpeg.deleteFile(outputName).catch(() => undefined);

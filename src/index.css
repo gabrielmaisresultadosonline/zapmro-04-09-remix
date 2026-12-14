@@ -714,3 +714,56 @@
   color: hsl(var(--onboarding-copy));
 }
 .onboarding-intro .onboarding-tutorial-button:hover { background: hsl(var(--onboarding-border)); }
+
+/* Editor de fluxos: área estável no navegador móvel e mais canvas em paisagem. */
+.flow-editor-shell {
+  width: 100vw;
+  width: 100dvw;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+.flow-editor-header { flex-shrink: 0; }
+.flow-editor-body,
+.flow-editor-sidebar,
+.flow-editor-canvas { min-height: 0; }
+.flow-editor-canvas { min-width: 0; }
+.flow-editor-sidebar {
+  width: 16rem;
+  padding: 1rem;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.flow-editor-rotate-hint {
+  display: none;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+}
+
+@media (max-width: 1024px) {
+  .flow-editor-header { flex-wrap: nowrap; }
+  .flow-editor-sidebar { width: 12rem; padding: 0.5rem; }
+}
+
+@media (max-width: 639px) {
+  .flow-editor-sidebar { width: 9.5rem; }
+  .flow-editor-cancel,
+  .flow-editor-minimap,
+  .flow-editor-status { display: none; }
+}
+
+@media (max-width: 1024px) and (orientation: portrait) and (pointer: coarse) {
+  .flow-editor-rotate-hint { display: flex; }
+}
+
+@media (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  .flow-editor-header {
+    flex-wrap: nowrap;
+    padding: 0.375rem max(0.5rem, env(safe-area-inset-right)) 0.375rem max(0.5rem, env(safe-area-inset-left));
+  }
+  .flow-editor-header p { display: none; }
+  .flow-editor-sidebar { width: 12rem; padding: 0.375rem; }
+  .flow-editor-minimap,
+  .flow-editor-status { display: none; }
+}

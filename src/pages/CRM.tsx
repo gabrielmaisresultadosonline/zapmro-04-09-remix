@@ -138,6 +138,7 @@ import {
   validateTemplateSendConfig,
 } from "@/lib/templateVariables";
 import FlowEditor from "@/components/crm/FlowEditor";
+import { releaseFlowEditorLandscape, requestFlowEditorLandscape } from '@/lib/flowEditorMobile';
 import { FlowSaveOverlay } from "@/components/crm/FlowSaveOverlay";
 import { MediaPopup } from "@/components/MediaPopup";
 import { DocumentPopup } from "@/components/crm/DocumentPopup";
@@ -1030,6 +1031,17 @@ const CRM = () => {
   // (nunca o Embedded Signup direto) até o usuário escolher uma caixa.
   const [forceNumberSelector, setForceNumberSelector] = useState(false);
   const [editingFlow, setEditingFlow] = useState<any>(null);
+  const openFlowEditor = (flow: any | null = null) => {
+    setEditingFlow(flow);
+    setIsFlowEditorOpen(true);
+    // Precisa partir do toque no botão; navegadores recusam isso em um effect.
+    void requestFlowEditorLandscape();
+  };
+  const closeFlowEditor = () => {
+    setIsFlowEditorOpen(false);
+    setEditingFlow(null);
+    void releaseFlowEditorLandscape();
+  };
   const [uploadType, setUploadType] = useState<'image' | 'video' | 'audio' | 'document' | null>(null);
   const [countdown, setCountdown] = useState<number | null>(null);
   // Editor de variáveis de template (agendamento / padrão do template).
@@ -5719,8 +5731,7 @@ const CRM = () => {
 
       setFlowSaveOverlay({ open: true, done: true });
       toast({ title: "Fluxo salvo com sucesso!" });
-      setIsFlowEditorOpen(false);
-      setEditingFlow(null);
+      closeFlowEditor();
       // Pequena pausa só para o estado "Fluxo salvo!" ser percebido.
       await new Promise((resolve) => setTimeout(resolve, 700));
       setFlowSaveOverlay({ open: false, done: false });
@@ -8747,7 +8758,7 @@ const CRM = () => {
                       <h2 className="text-lg md:text-2xl font-bold tracking-tight">Fluxos de Automação</h2>
                       <p className="text-muted-foreground text-xs md:text-sm">Crie gatilhos e sequências automáticas de mensagens inteligentes.</p>
                     </div>
-                    <Button onClick={() => { setEditingFlow(null); setIsFlowEditorOpen(true); }} className="shadow-lg shadow-[#00a884]/20 bg-[#00a884] hover:bg-[#008f6f] text-white font-bold shrink-0 self-start sm:self-auto rounded-xl h-10 transition-all active:scale-95">
+                    <Button onClick={() => openFlowEditor()} className="shadow-lg shadow-[#00a884]/20 bg-[#00a884] hover:bg-[#008f6f] text-white font-bold shrink-0 self-start sm:self-auto rounded-xl h-10 transition-all active:scale-95">
                       <Plus className="w-4 h-4 mr-2" /> Novo Fluxo Visual
                     </Button>
                   </div>
@@ -8843,7 +8854,7 @@ const CRM = () => {
                                   </CardDescription>
                                 </CardHeader>
                                 <CardContent className="p-4 bg-card">
-                                  <Button variant="outline" size="sm" className="w-full hover:bg-primary hover:text-white transition-colors h-9" onClick={() => { setEditingFlow(flow); setIsFlowEditorOpen(true); }}>
+                                  <Button variant="outline" size="sm" className="w-full hover:bg-primary hover:text-white transition-colors h-9" onClick={() => openFlowEditor(flow)}>
                                     <GitBranch className="w-4 h-4 mr-2" /> Abrir Editor Visual
                                   </Button>
                                 </CardContent>
@@ -8858,7 +8869,7 @@ const CRM = () => {
                                 <h3 className="font-bold text-lg">Nenhum fluxo criado</h3>
                                 <p className="text-sm text-muted-foreground">Comece criando um novo fluxo visual para automatizar suas mensagens do WhatsApp.</p>
                               </div>
-                              <Button variant="outline" size="sm" onClick={() => setIsFlowEditorOpen(true)}>Criar meu primeiro fluxo</Button>
+                              <Button variant="outline" size="sm" onClick={() => openFlowEditor()}>Criar meu primeiro fluxo</Button>
                             </div>
                           )}
                         </div>
@@ -11407,7 +11418,7 @@ const CRM = () => {
         <FlowEditor 
           flow={editingFlow} 
           onSave={handleSaveFlow} 
-          onClose={() => { setIsFlowEditorOpen(false); setEditingFlow(null); }} 
+          onClose={closeFlowEditor}
           onNodesPersisted={(flowId, nodes) => {
             // Áudio convertido já gravado na nuvem: atualiza a lista para que
             // reabrir o fluxo não traga a versão antiga.

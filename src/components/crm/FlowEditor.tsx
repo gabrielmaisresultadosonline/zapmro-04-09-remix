@@ -80,7 +80,13 @@ import { compressVideoForWhatsApp, WHATSAPP_VIDEO_MAX_BYTES } from "@/lib/videoC
 import { VideoCompressDialog } from "./VideoCompressDialog";
 import WhatsAppFlowPreview from "./WhatsAppFlowPreview";
 import { AiAgentNodeSettingsDialog, type AiAgentNodeSettings } from "./AiAgentNodeSettingsDialog";
-import { Smartphone } from "lucide-react";
+import { Smartphone, RotateCw } from "lucide-react";
+import {
+  isCompactFlowEditorViewport,
+  releaseFlowEditorLandscape,
+  requestFlowEditorLandscape,
+  shouldDeferFlowAudioConversion,
+} from '@/lib/flowEditorMobile';
 
 /**
  * Multi-WhatsApp: dentro do editor de fluxo, templates e fluxos de destino
@@ -544,6 +550,10 @@ const FlowEditorInner: React.FC<FlowEditorProps> = ({ flow, onSave, onClose, onN
   const [previewDialogOpen, setPreviewDialogOpen] = useState(false);
   const [aiNodeDialogOpen, setAiNodeDialogOpen] = useState(false);
   const [previewNodeId, setPreviewNodeId] = useState<string | null>(null);
+  const [compactEditor, setCompactEditor] = useState(() =>
+    typeof window !== 'undefined' && isCompactFlowEditorViewport(window.innerWidth)
+  );
+  const [rotateHintDismissed, setRotateHintDismissed] = useState(false);
   const [flowName, setFlowName] = useState(flow?.name || 'Novo Fluxo');
   const [triggerType, setTriggerType] = useState(flow?.trigger_type || 'manual');
   const [triggerKeywords, setTriggerKeywords] = useState(
@@ -570,6 +580,22 @@ const FlowEditorInner: React.FC<FlowEditorProps> = ({ flow, onSave, onClose, onN
     resultMb?: number;
     errorMsg?: string;
   } | null>(null);
+
+  useEffect(() => {
+    const media = window.matchMedia(`(max-width: 1024px)`);
+    const updateViewport = () => setCompactEditor(isCompactFlowEditorViewport(window.innerWidth));
+    updateViewport();
+    media.addEventListener('change', updateViewport);
+    window.addEventListener('resize', updateViewport);
+    return () => {
+      media.removeEventListener('change', updateViewport);
+      window.removeEventListener('resize', updateViewport);
+    };
+  }, []);
+
+  useEffect(() => () => {
+    void releaseFlowEditorLandscape();
+  }, []);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -814,16 +840,7 @@ const FlowEditorInner: React.FC<FlowEditorProps> = ({ flow, onSave, onClose, onN
   };
 
 
-  // Áudios antigos (mp3/ogg fora do padrão, inclusive reaproveitados) são
-  // convertidos UMA única vez e gravados direto na nuvem — reabrir o fluxo
-  // não converte de novo.
-  useEffect(() => {
-    if (audioConvert) return;
-    const pending = nodes.find((n: any) =>
-      n.type === 'audio' && n.data?.audioUrl && !n.data?.audioConverted &&
-      !autoConvertTriedRef.current.has(String(n.data.audioUrl)),
-    ) as any;
-    if (!pending) return;
+  const convertExistingAudio = async (pending: any) => {
     const url = String(pending.data.audioUrl);
     autoConvertTriedRef.current.add(url);
 
@@ -834,38 +851,48 @@ const FlowEditorInner: React.FC<FlowEditorProps> = ({ flow, onSave, onClose, onN
       return Boolean(saved);
     };
 
-    void (async () => {
-      try {
-        // 1) Já convertido antes (neste navegador): reaproveita sem converter.
-        const cached = getCachedConversion(url);
-        if (cached) {
-          await applyAndPersist({ audioUrl: cached.audioUrl, fileName: cached.fileName, audioConverted: true });
-          return;
-        }
-        // 2) Arquivo já está em OGG + Opus + mono: só marca como aprovado.
-        if (await isAlreadyWhatsAppVoice(url)) {
-          await applyAndPersist({ audioConverted: true });
-          return;
-        }
-        // 3) Converte uma vez, grava na nuvem e lembra o resultado.
-        const res = await fetch(resolveMediaUrl(url));
-        if (!res.ok) throw new Error(`não foi possível baixar o áudio (${res.status})`);
-        const blob = await res.blob();
-        const result = await convertAndStoreFlowAudio(blob, pending.id, pending.data.fileName || 'áudio');
-        setCachedConversion(url, result);
-        const saved = await applyAndPersist({ audioUrl: result.audioUrl, fileName: result.fileName, audioConverted: true });
-        toast({
-          title: 'Áudio convertido e salvo',
-          description: saved
-            ? 'O formato aprovado pela Meta já foi gravado no fluxo. Não será convertido de novo.'
-            : 'Clique em Salvar para gravar o novo formato no fluxo.',
-        });
-      } catch (err: any) {
-        toast({ title: 'Não foi possível converter um áudio do fluxo', description: err?.message || 'Envie o áudio novamente.', variant: 'destructive' });
+    try {
+      // 1) Já convertido antes (neste navegador): reaproveita sem converter.
+      const cached = getCachedConversion(url);
+      if (cached) {
+        await applyAndPersist({ audioUrl: cached.audioUrl, fileName: cached.fileName, audioConverted: true });
+        return;
       }
-    })();
+      // 2) Arquivo já está em OGG + Opus + mono: só marca como aprovado.
+      if (await isAlreadyWhatsAppVoice(url)) {
+        await applyAndPersist({ audioConverted: true });
+        return;
+      }
+      // 3) Converte uma vez, grava na nuvem e lembra o resultado.
+      const res = await fetch(resolveMediaUrl(url));
+      if (!res.ok) throw new Error(`não foi possível baixar o áudio (${res.status})`);
+      const blob = await res.blob();
+      const result = await convertAndStoreFlowAudio(blob, pending.id, pending.data.fileName || 'áudio');
+      setCachedConversion(url, result);
+      const saved = await applyAndPersist({ audioUrl: result.audioUrl, fileName: result.fileName, audioConverted: true });
+      toast({
+        title: 'Áudio convertido e salvo',
+        description: saved
+          ? 'O formato aprovado pela Meta já foi gravado no fluxo. Não será convertido de novo.'
+          : 'Clique em Salvar para gravar o novo formato no fluxo.',
+      });
+    } catch (err: any) {
+      toast({ title: 'Não foi possível converter um áudio do fluxo', description: err?.message || 'Envie o áudio novamente.', variant: 'destructive' });
+    }
+  };
+
+  // No computador, áudios antigos continuam sendo normalizados ao abrir.
+  // No celular/tablet isso fica sob comando: abrir o fluxo não pode carregar
+  // o WASM do FFmpeg e estourar a memória do navegador.
+  useEffect(() => {
+    if (shouldDeferFlowAudioConversion(compactEditor, Boolean(audioConvert))) return;
+    const pending = nodes.find((n: any) =>
+      n.type === 'audio' && n.data?.audioUrl && !n.data?.audioConverted &&
+      !autoConvertTriedRef.current.has(String(n.data.audioUrl)),
+    ) as any;
+    if (pending) void convertExistingAudio(pending);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nodes, audioConvert]);
+  }, [nodes, audioConvert, compactEditor]);
 
   const handleSave = () => {
     const pending = Array.from(pendingMediaCleanupRef.current);
@@ -907,8 +934,8 @@ const FlowEditorInner: React.FC<FlowEditorProps> = ({ flow, onSave, onClose, onN
 
 
   return (
-    <div className="fixed inset-0 bg-background z-50 flex flex-col">
-      <header className="border-b p-2 md:p-4 flex flex-wrap items-center justify-between gap-2 bg-card">
+    <div className="flow-editor-shell fixed inset-0 bg-background z-50 flex flex-col">
+      <header className="flow-editor-header border-b p-2 md:p-4 flex flex-wrap items-center justify-between gap-2 bg-card">
         <div className="flex items-center gap-2 md:gap-4 min-w-0 flex-1">
           <Button variant="ghost" size="icon" onClick={onClose} className="shrink-0"><X className="w-5 h-5" /></Button>
           <div className="space-y-1 min-w-0 flex-1">
@@ -934,7 +961,7 @@ const FlowEditorInner: React.FC<FlowEditorProps> = ({ flow, onSave, onClose, onN
           <Badge variant="outline" className="hidden lg:inline-flex text-amber-500 border-amber-500/20 bg-amber-500/5 mr-4">
             <Zap className="w-3 h-3 mr-1" /> Mensagens após 24h serão Marketing (Pago)
           </Badge>
-          <Button variant="outline" size="sm" onClick={onClose} className="h-9 px-2 md:px-4">
+          <Button variant="outline" size="sm" onClick={onClose} className="flow-editor-cancel h-9 px-2 md:px-4">
             <X className="w-4 h-4 md:hidden" />
             <span className="hidden md:inline">Cancelar</span>
           </Button>
@@ -945,8 +972,8 @@ const FlowEditorInner: React.FC<FlowEditorProps> = ({ flow, onSave, onClose, onN
         </div>
       </header>
 
-      <div className="flex-1 flex overflow-hidden">
-        <aside className="w-40 sm:w-52 md:w-64 border-r bg-card/50 p-2 md:p-4 space-y-6 overflow-y-auto shrink-0">
+      <div className="flow-editor-body flex-1 flex overflow-hidden">
+        <aside className="flow-editor-sidebar border-r bg-card/50 space-y-6 overflow-y-auto shrink-0">
           <div>
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">Adicionar Blocos</h3>
@@ -1005,7 +1032,7 @@ const FlowEditorInner: React.FC<FlowEditorProps> = ({ flow, onSave, onClose, onN
                 }}
               >
                 <ImageIcon className="w-5 h-5 text-teal-600 group-hover:scale-110 transition-transform" />
-                <div className="flex flex-col items-start text-left">
+                <div className="flex min-w-0 flex-col items-start text-left">
                   <span className="text-teal-800 font-bold text-xs">Mídia + Texto + Botões</span>
                   <span className="text-[9px] text-teal-600 font-medium uppercase tracking-wider">Estilo Template Meta</span>
                 </div>
@@ -1034,7 +1061,7 @@ const FlowEditorInner: React.FC<FlowEditorProps> = ({ flow, onSave, onClose, onN
                 onClick={() => addNode('pix')}
               >
                 <Zap className="w-5 h-5 text-cyan-600 group-hover:scale-110 transition-transform" /> 
-                <div className="flex flex-col items-start text-left">
+                <div className="flex min-w-0 flex-col items-start text-left">
                   <span className="text-cyan-800 font-bold text-xs">Enviar PIX</span>
                   <span className="text-[9px] text-cyan-600 font-medium uppercase tracking-wider">Copia e Cola + QR Code</span>
                 </div>
@@ -1045,7 +1072,7 @@ const FlowEditorInner: React.FC<FlowEditorProps> = ({ flow, onSave, onClose, onN
                 onClick={() => addNode('copyText')}
               >
                 <Zap className="w-5 h-5 text-lime-600 group-hover:scale-110 transition-transform" />
-                <div className="flex flex-col items-start text-left">
+                <div className="flex min-w-0 flex-col items-start text-left">
                   <span className="text-lime-800 font-bold text-xs">Texto + Botão Copiar</span>
                   <span className="text-[9px] text-lime-700 font-medium uppercase tracking-wider">PIX, código ou mensagem</span>
                 </div>
@@ -1062,7 +1089,7 @@ const FlowEditorInner: React.FC<FlowEditorProps> = ({ flow, onSave, onClose, onN
                 onClick={() => addNode('aiAgent')}
               >
                 <BrainCircuit className="w-5 h-5 text-violet-600 group-hover:rotate-12 transition-transform" /> 
-                <div className="flex flex-col items-start text-left">
+                <div className="flex min-w-0 flex-col items-start text-left">
                   <span className="text-violet-800 font-bold text-xs">Atendente e Vendedor I.A</span>
                   <span className="text-[9px] text-violet-600 font-medium uppercase tracking-wider">Atendimento e Vendas 24h</span>
                 </div>
@@ -1375,6 +1402,26 @@ const FlowEditorInner: React.FC<FlowEditorProps> = ({ flow, onSave, onClose, onN
                       {uploading && <Loader2 className="w-4 h-4 animate-spin mt-2" />}
                     </div>
                     </div>
+                    {selectedNode.data.audioUrl && !selectedNode.data.audioConverted && (
+                      <div className="space-y-2 rounded-lg border border-purple-200 bg-purple-50 p-3">
+                        <p className="text-[10px] leading-relaxed text-purple-700">
+                          {compactEditor
+                            ? 'Este áudio antigo será convertido somente quando você pedir, para o celular não travar ao abrir o fluxo.'
+                            : 'Este áudio antigo ainda precisa estar no formato de voz aceito pelo WhatsApp.'}
+                        </p>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-8 w-full gap-1.5 text-xs"
+                          disabled={Boolean(audioConvert)}
+                          onClick={() => void convertExistingAudio(selectedNode)}
+                        >
+                          {audioConvert ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                          Converter áudio agora
+                        </Button>
+                      </div>
+                    )}
                     <div className="flex items-center justify-between p-2 bg-purple-50 rounded-lg border border-purple-100">
                       <div className="space-y-0.5">
                         <Label className="text-[10px] font-bold text-purple-700">Gravado na hora</Label>
@@ -2075,7 +2122,7 @@ const FlowEditorInner: React.FC<FlowEditorProps> = ({ flow, onSave, onClose, onN
           )}
         </aside>
 
-        <main className="flex-1 relative bg-slate-50">
+        <main className="flow-editor-canvas flex-1 relative bg-slate-50">
           <ReactFlow
             nodes={nodes}
             edges={edges}
@@ -2097,8 +2144,8 @@ const FlowEditorInner: React.FC<FlowEditorProps> = ({ flow, onSave, onClose, onN
           >
             <Background />
             <Controls />
-            <MiniMap />
-            <Panel position="top-right">
+            <MiniMap className="flow-editor-minimap" />
+            <Panel position="top-right" className="flow-editor-status">
               <div className="bg-card p-2 border rounded shadow-sm flex items-center gap-2">
                 <div className="w-3 h-3 rounded-full bg-emerald-500"></div>
                 <span className="text-[10px] font-medium">Fluxo Ativo</span>
@@ -2107,6 +2154,21 @@ const FlowEditorInner: React.FC<FlowEditorProps> = ({ flow, onSave, onClose, onN
           </ReactFlow>
         </main>
       </div>
+      {compactEditor && !rotateHintDismissed && (
+        <div className="flow-editor-rotate-hint absolute left-1/2 z-[70] w-[calc(100%-1rem)] max-w-md items-center gap-2 rounded-xl border bg-card p-2 shadow-xl" role="status">
+          <RotateCw className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold">Editor maior na horizontal</p>
+            <p className="text-[10px] text-muted-foreground">Vire o aparelho para editar com mais espaço.</p>
+          </div>
+          <Button type="button" size="sm" variant="secondary" className="h-8 shrink-0 px-2 text-[10px]" onClick={() => void requestFlowEditorLandscape()}>
+            Girar tela
+          </Button>
+          <Button type="button" size="icon" variant="ghost" className="h-8 w-8 shrink-0" onClick={() => setRotateHintDismissed(true)} aria-label="Fechar aviso para girar a tela">
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+      )}
       {audioConvert && (
         <div className="fixed inset-0 z-[300] flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm" role="status" aria-live="polite">
           <div className="w-full max-w-sm rounded-xl border border-border bg-card p-5 shadow-xl">

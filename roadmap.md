@@ -127,3 +127,8 @@
 - [x] Adicionar opção Google por conta para salvar todos os contatos, mantendo somente renomeados quando desligada e preservando o CRM.
 - [x] Validar dez regras de contatos/capa, verificação Deno e compilação; registrar migração 153 para a VPS.
 - [ ] Aplicar migração 153 e conferir envio real dos contatos ao Google e anúncio real na VPS: depende da atualização externa e da sessão/conta Google do usuário.
+
+- [x] Impedir que a conversão automática de áudios antigos derrube o editor de fluxos no celular/tablet, mantendo conversão manual e de novos uploads.
+- [x] Abrir o editor em horizontal em aparelhos compatíveis, com alternativa responsiva quando o sistema não permitir girar automaticamente.
+- [x] Validar o editor real em celular/tablet, retrato e paisagem, com e sem áudio antigo; quatro testes aprovados, tipagem e compilação limpas.
+- [ ] Confirmar a rotação automática e a gravação real do áudio em aparelho físico e conta conectada: depende do aparelho e da sessão externa do usuário.

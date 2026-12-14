@@ -4,6 +4,7 @@ import { fetchNumberSettings, overlayNumberSettings, saveNumberSettings } from "
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { resolveBroadcastStart, resumeRunAt, isWaitingSchedule, defaultScheduleValue } from "@/lib/broadcastSchedule";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -228,6 +229,8 @@ const Broadcaster = ({ templates, flows, contacts, statuses }: BroadcasterProps)
   
   // New campaign state
   const [name, setName] = useState('');
+  const [scheduleEnabled, setScheduleEnabled] = useState(false);
+  const [scheduleAt, setScheduleAt] = useState('');
   const [type, setType] = useState<'message' | 'template' | 'flow'>('message');
   const [targetType, setTargetType] = useState<'contacts' | 'conversation' | 'uploaded' | 'tag' | 'tag_24h'>('contacts');
   // Múltiplas etiquetas podem ser combinadas no público "Por Etiqueta (Status)".
@@ -688,6 +691,8 @@ const Broadcaster = ({ templates, flows, contacts, statuses }: BroadcasterProps)
   };
 
   const createPersistentBroadcast = async (inputNumbers: string[]) => {
+    const start = resolveBroadcastStart(type === 'template' && scheduleEnabled, scheduleAt);
+    if (start.ok === false) throw new Error(start.error);
     const { data: authData } = await supabase.auth.getUser();
     const userId = authData.user?.id;
     if (!userId) throw new Error('Sua sessão expirou. Entre novamente para iniciar o disparo.');
@@ -755,7 +760,7 @@ const Broadcaster = ({ templates, flows, contacts, statuses }: BroadcasterProps)
         template_config: type === 'template' ? templateConfig : null,
         apply_tag: applyTag || null,
         ...(type !== 'flow' && replyFlowId ? { reply_flow_id: replyFlowId } : {}),
-        next_run_at: new Date().toISOString(),
+        next_run_at: start.startAt.toISOString(),
       }])
       .select()
       .single();
@@ -781,7 +786,12 @@ const Broadcaster = ({ templates, flows, contacts, statuses }: BroadcasterProps)
       }
     }
 
-    toast({ title: "Campanha iniciada na nuvem!", description: 'Ela continuará mesmo se você fechar esta tela.' });
+    if (start.scheduled) {
+      toast({ title: 'Disparo agendado na nuvem!', description: `Começa em ${start.startAt.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}, mesmo com esta tela fechada.` });
+    } else {
+      toast({ title: "Campanha iniciada na nuvem!", description: 'Ela continuará mesmo se você fechar esta tela.' });
+    }
+    setScheduleEnabled(false);
     fetchBroadcasts();
     setName('');
     setMessageText('');
@@ -971,7 +981,7 @@ const Broadcaster = ({ templates, flows, contacts, statuses }: BroadcasterProps)
         status: 'running',
         paused_at: null,
         last_error: null,
-        next_run_at: new Date().toISOString(),
+        next_run_at: resumeRunAt(broadcasts.find(b => b.id === id)?.next_run_at),
         updated_at: new Date().toISOString(),
       }).eq('id', id).eq('status', 'paused').select('id, status').maybeSingle();
       if (error) throw error;
@@ -2090,6 +2100,35 @@ const Broadcaster = ({ templates, flows, contacts, statuses }: BroadcasterProps)
                 </div>
               )}
 
+              {type === 'template' && (
+                <div className="space-y-3 pt-4 border-t border-white/5">
+                  <div className="flex items-center justify-between gap-3">
+                    <Label htmlFor="broadcast-schedule" className="text-xs md:text-sm font-bold uppercase tracking-wider text-[#8696a0] flex items-center gap-2">
+                      <Clock className="w-4 h-4" /> Agendar início do disparo
+                    </Label>
+                    <Switch
+                      id="broadcast-schedule"
+                      checked={scheduleEnabled}
+                      onCheckedChange={(v) => { setScheduleEnabled(v); if (v && !scheduleAt) setScheduleAt(defaultScheduleValue()); }}
+                    />
+                  </div>
+                  {scheduleEnabled && (
+                    <>
+                      <Input
+                        type="datetime-local"
+                        aria-label="Data e horário de início"
+                        value={scheduleAt}
+                        onChange={(e) => setScheduleAt(e.target.value)}
+                        className="h-10 md:h-11 rounded-xl bg-[#202c33] border-none text-[#e9edef] text-xs md:text-sm [color-scheme:dark]"
+                      />
+                      <p className="text-[10px] md:text-xs text-[#8696a0] italic">
+                        O disparo fica guardado na nuvem e começa sozinho nesse horário, mesmo com o CRM fechado. Você pode pausar ou parar antes de começar.
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
+
               <SavedContactsReviewDialog
                 open={!!savedReview}
                 total={savedReview?.total || 0}
@@ -2102,8 +2141,8 @@ const Broadcaster = ({ templates, flows, contacts, statuses }: BroadcasterProps)
                 disabled={loading}
                 className="w-full h-12 md:h-14 rounded-xl bg-[#00a884] hover:bg-[#00a884]/90 text-white font-bold text-base md:text-lg shadow-lg shadow-[#00a884]/20 transition-all hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-2"
               >
-                {loading ? <RefreshCcw className="w-5 h-5 animate-spin" /> : <Play className="w-5 h-5" />}
-                INICIAR DISPAROS AGORA
+                {loading ? <RefreshCcw className="w-5 h-5 animate-spin" /> : (type === 'template' && scheduleEnabled ? <Clock className="w-5 h-5" /> : <Play className="w-5 h-5" />)}
+                {type === 'template' && scheduleEnabled ? 'AGENDAR DISPARO' : 'INICIAR DISPAROS AGORA'}
               </Button>
                   </CardContent>
                 </AccordionContent>
@@ -2158,6 +2197,9 @@ const Broadcaster = ({ templates, flows, contacts, statuses }: BroadcasterProps)
                           <div className="min-w-0 flex-1">
                             <h4 className="font-bold text-xs text-[#e9edef] truncate">{b.name}</h4>
                             <p className="text-[9px] text-[#8696a0]">{new Date(b.created_at).toLocaleDateString('pt-BR')} às {new Date(b.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
+                            {isWaitingSchedule(b) && (
+                              <p className="text-[9px] text-amber-400 flex items-center gap-1"><Clock className="w-3 h-3" /> Agendado para {new Date(b.next_run_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</p>
+                            )}
                           </div>
                           <button 
                             onClick={() => deleteBroadcast(b.id)}

@@ -16,6 +16,7 @@ import { HumanAlertSettings } from '@/components/crm/HumanAlertSettings';
 import { AiResponseTimingSettings } from '@/components/crm/AiResponseTimingSettings';
 import { FlowOrderSettings } from '@/components/crm/FlowOrderSettings';
 import { orderFlowsByPreference } from '@/lib/flowBarOrder';
+import { filterFlowsByQuery } from '@/lib/flowBarFilter';
 import { useState, useEffect, useRef, useMemo, useCallback, Fragment } from 'react';
 import { WhatsAppAudioPlayer } from '@/components/crm/WhatsAppAudioPlayer';
 import AdReferralCard, { type AdReferralData } from '@/components/crm/AdReferralCard';
@@ -1071,7 +1072,6 @@ const CRM = () => {
   const [imageEditorOpen, setImageEditorOpen] = useState(false);
   // Diálogo rápido "mensagem com botão" (copiar PIX / link / resposta) dentro da conversa.
   const [showTemplates, setShowTemplates] = useState(true);
-  const [showFlows, setShowFlows] = useState(true);
   const [isContactInfoOpen, setIsContactInfoOpen] = useState(false);
   const [isImportExportOpen, setIsImportExportOpen] = useState(false);
   const [contactToView, setContactToView] = useState<any>(null);
@@ -7573,22 +7573,12 @@ const CRM = () => {
                             ); })()}
                           </div>
                           
-                          <div className={cn(
-                            "bg-muted/5 border-b px-2 py-1 flex flex-col gap-1 z-[5] backdrop-blur-md overflow-hidden transition-all duration-300 shrink-0",
-                            !showFlows && "h-0 py-0 border-b-0"
-                          )}>
-                            <div className={cn(
-                              "flex items-center gap-1.5 min-w-0 pt-1 border-t border-border/5",
-                              "pt-0 border-t-0"
-                            )}>
-                              <button 
-                                onClick={() => setShowFlows(!showFlows)}
-                                className="text-[9px] font-black uppercase text-muted-foreground/70 shrink-0 flex items-center gap-1 bg-muted/30 px-1.2 py-0.5 rounded-sm border border-border/20 hover:bg-muted/50 transition-colors group"
-                              >
-                                <Zap className="w-2.5 h-2.5 text-blue-500" /> 
+                          <div className="bg-muted/5 border-b px-2 py-1 flex flex-col gap-1 z-[5] backdrop-blur-md overflow-hidden shrink-0">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="text-[9px] font-black uppercase text-muted-foreground/70 shrink-0 flex items-center gap-1 bg-muted/30 px-1.5 py-0.5 rounded-sm border border-border/20">
+                                <Zap className="w-2.5 h-2.5 text-blue-500" />
                                 <span className="hidden sm:inline">Fluxos</span>
-                                {showFlows ? <Eye className="w-2 h-2 ml-0.5 opacity-40 group-hover:opacity-100" /> : <EyeOff className="w-2 h-2 ml-0.5 opacity-100 text-blue-500" />}
-                              </button>
+                              </span>
                               <button
                                 type="button"
                                 onClick={() => setFlowBarSettingsOpen(true)}
@@ -7598,9 +7588,12 @@ const CRM = () => {
                                 <Settings className="w-2.5 h-2.5" />
                               </button>
 
-                              {showFlows && (() => {
+                              {(() => {
                                 const activeFlows = flows.filter(f => f.is_active);
-                                const ordered = orderFlowsByPreference(activeFlows, flowBarPrefs.order || []);
+                                const ordered = filterFlowsByQuery(
+                                  orderFlowsByPreference(activeFlows, flowBarPrefs.order || []),
+                                  newMessage,
+                                );
                                 const scale = (flowBarPrefs.size || 100) / 100;
                                 const c = FLOW_BAR_COLORS[flowBarPrefs.color] || FLOW_BAR_COLORS.blue;
                                  const layoutClass = flowBarPrefs.layout === 'scroll'

@@ -132,3 +132,8 @@
 - [x] Abrir o editor em horizontal em aparelhos compatíveis, com alternativa responsiva quando o sistema não permitir girar automaticamente.
 - [x] Validar o editor real em celular/tablet, retrato e paisagem, com e sem áudio antigo; quatro testes aprovados, tipagem e compilação limpas.
 - [ ] Confirmar a rotação automática e a gravação real do áudio em aparelho físico e conta conectada: depende do aparelho e da sessão externa do usuário.
+
+- [x] Filtrar os botões de fluxo da conversa pela palavra digitada na caixa de mensagem, mostrando todos quando nada combina.
+- [x] Remover o botão de olho que ocultava a barra de fluxos, mantendo o rótulo e a engrenagem de configuração.
+- [x] Validar seis regras em testes e conferir o filtro no navegador com a mensagem em digitação.
+- [ ] Conferir o filtro e a barra sem olho na conversa real do /crm: depende da sessão do usuário no próprio login do CRM.

@@ -171,8 +171,8 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
   if (status.kind === "blocked") {
     const plans = [
       { name: "Mensal", price: "R$ 97", per: "/mês", href: "/vendas#precos", highlight: false },
-      { name: "3 Meses", price: "R$ 247", per: "/3 meses", href: "/vendas#precos", highlight: true, badge: "Mais popular" },
-      { name: "6 Meses", price: "R$ 447", per: "/6 meses", href: "/vendas#precos", highlight: false },
+      { name: "6 Meses", price: "R$ 447", per: "/6 meses", href: "/vendas#precos", highlight: true, badge: "Mais popular" },
+      { name: "Anual", price: "R$ 597", per: "/ano", href: "/vendas#precos", highlight: false },
     ];
     return (
       <div className="relative min-h-screen">

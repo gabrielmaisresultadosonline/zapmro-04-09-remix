@@ -137,3 +137,7 @@
 - [x] Remover o botão de olho que ocultava a barra de fluxos, mantendo o rótulo e a engrenagem de configuração.
 - [x] Validar seis regras em testes e conferir o filtro no navegador com a mensagem em digitação.
 - [ ] Conferir o filtro e a barra sem olho na conversa real do /crm: depende da sessão do usuário no próprio login do CRM.
+
+- [x] Remover o plano de 3 meses dos cards da página inicial, deixando Mensal, 6 Meses e Anual.
+- [x] Tirar o plano de 3 meses do aviso "Compre um plano" do CRM e levar o destaque de mais popular para 6 Meses.
+- [x] Conferir na página inicial os três planos, os preços e o layout, sem erros de execução.

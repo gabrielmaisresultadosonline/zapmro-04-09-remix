@@ -724,7 +724,7 @@ const appDashboardImg = "https://images.unsplash.com/photo-1675271591211-126ad94
              <p className="mt-1 text-sm md:text-base font-semibold">Comece o ano vendendo mais com a API Oficial</p>
              </>)}
            </div>
-           <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-6 max-w-7xl mx-auto">
+           <div className="grid md:grid-cols-3 gap-6 max-w-5xl mx-auto">
              {/* Mensal */}
              <Card className="rounded-3xl border-slate-200 overflow-hidden shadow-xl hover:shadow-2xl transition-shadow flex flex-col">
                <CardHeader className="p-8 text-center pb-0">
@@ -750,36 +750,6 @@ const appDashboardImg = "https://images.unsplash.com/photo-1675271591211-126ad94
                <CardFooter className="p-8 pt-0">
                  <Button onClick={() => openBuy("mensal")} variant="outline" className="w-full py-6 rounded-xl border-green-600 text-green-600 hover:bg-green-50">
                    Assinar Mensal
-                 </Button>
-               </CardFooter>
-             </Card>
-
-             {/* Trimestral */}
-             <Card className="rounded-3xl border-slate-200 overflow-hidden shadow-xl hover:shadow-2xl transition-shadow flex flex-col">
-               <CardHeader className="p-8 text-center pb-0">
-                 <CardTitle className="text-2xl">3 Meses</CardTitle>
-                 <CardDescription>Para testar a escala</CardDescription>
-                 <div className="mt-6">
-                    <span className="text-sm text-slate-500 block">à vista</span>
-                    <span className="text-4xl font-bold text-green-600">R$ 247</span>
-                  </div>
-                  <p className="mt-2 text-sm font-medium text-green-700 bg-green-50 py-2 rounded-lg">
-                    Ou em até 3x de <span className="text-lg font-bold">R$ 82</span> por número
-                  </p>
-               </CardHeader>
-               <CardContent className="p-8 flex-1">
-                 <ul className="space-y-3">
-                   {["Tudo do plano Mensal", "Economia no trimestre", "Suporte Prioritário", "Onboarding guiado"].map(item => (
-                     <li key={item} className="flex items-center gap-3">
-                       <Check className="w-5 h-5 text-green-500 shrink-0" />
-                       <span className="text-slate-600">{item}</span>
-                     </li>
-                   ))}
-                 </ul>
-               </CardContent>
-               <CardFooter className="p-8 pt-0">
-                 <Button onClick={() => openBuy("trimestral")} variant="outline" className="w-full py-6 rounded-xl border-green-600 text-green-600 hover:bg-green-50">
-                   Assinar 3 Meses
                  </Button>
                </CardFooter>
              </Card>

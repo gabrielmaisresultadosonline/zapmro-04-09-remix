@@ -1,4 +1,5 @@
 import { isOnboardingVideoSlot, onboardingVideoKey } from "../_shared/onboarding-videos.ts";
+import { clearCommercialAccessCache, isFreeTrialEnabled } from "../_shared/plan-access.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import {
@@ -98,6 +99,23 @@ serve(async (req) => {
 
     if (action === "login") {
       return json({ success: true });
+    }
+
+    if (action === "commercial_access_get") {
+      const enabled = await isFreeTrialEnabled(supabase);
+      return json({ success: true, freeTrialEnabled: enabled });
+    }
+
+    if (action === "commercial_access_save") {
+      if (typeof body.freeTrialEnabled !== "boolean") {
+        return json({ success: false, error: "Informe se o teste grátis deve ficar ativo ou desativado." }, 400);
+      }
+      const { error } = await supabase
+        .from("sales_commercial_settings")
+        .upsert({ id: "global", free_trial_enabled: body.freeTrialEnabled, updated_at: new Date().toISOString() });
+      if (error) return json({ success: false, error: error.message }, 500);
+      clearCommercialAccessCache();
+      return json({ success: true, freeTrialEnabled: body.freeTrialEnabled });
     }
 
     if (action === "homepage_video_prepare_upload") {
@@ -1378,6 +1396,7 @@ serve(async (req) => {
     }
 
     if (action === "list_trials") {
+      const freeTrialEnabled = await isFreeTrialEnabled(supabase);
       // Fetch all auth users (paginated)
       const allUsers: any[] = [];
       let page = 1;
@@ -1406,8 +1425,8 @@ serve(async (req) => {
         const nowMs = Date.now();
         const accessUntilMs = p.access_until ? new Date(p.access_until).getTime() : 0;
         const isPaidActive = !!p.is_paid && accessUntilMs > nowMs;
-        if (connected && !p.trial_ends_at && !isPaidActive) {
-          const base = s.updated_at ? new Date(s.updated_at).getTime() : nowMs;
+        if (freeTrialEnabled && connected && !p.trial_ends_at && !isPaidActive) {
+          const base = s?.updated_at ? new Date(s.updated_at).getTime() : nowMs;
           const trialEnds = new Date(base + 2 * 86400000).toISOString();
           backfills.push({ user_id: u.id, trial_ends_at: trialEnds });
           // atualiza mapa local para refletir imediatamente
@@ -1439,8 +1458,8 @@ serve(async (req) => {
         const trialEnds = p.trial_ends_at ? new Date(p.trial_ends_at).getTime() : null;
         const accessUntil = p.access_until ? new Date(p.access_until).getTime() : null;
         const isPaid = !!p.is_paid && accessUntil && accessUntil > now;
-        const trialActive = !isPaid && trialEnds && trialEnds > now;
-        const trialExpired = !isPaid && trialEnds && trialEnds <= now;
+        const trialActive = freeTrialEnabled && !isPaid && trialEnds && trialEnds > now;
+        const trialExpired = !isPaid && ((!freeTrialEnabled && connected) || (trialEnds && trialEnds <= now));
         let status: string;
         if (isPaid) status = "paid";
         else if (trialActive) status = "trial_active";

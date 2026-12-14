@@ -15,10 +15,16 @@ Deno.test('translation preserves the input and requests only the configured targ
   request=JSON.parse(init.body);
   return new Response(JSON.stringify({choices:[{message:{content:'Hola, João! https://example.com 123'}}]}),{status:200});
  }) as typeof fetch;
- const chain:any={select:()=>chain,eq:()=>chain,maybeSingle:async()=>({data:null,error:null})};
+ const db={from:(table:string)=>{
+  const chain:any={select:()=>chain,eq:()=>chain,maybeSingle:async()=>({
+   data:table==='crm_profiles'?{role:'user',is_paid:true,access_until:new Date(Date.now()+86400000).toISOString(),trial_ends_at:null}:null,
+   error:null,
+  })};
+  return chain;
+ }};
  try{
-  const text='Olá, João! https://example.com 123';
-  const result=await translateText({from:()=>chain},'translation-test-owner',null,text,'es');
+   const text='Olá, João! https://example.com 123';
+  const result=await translateText(db,'translation-test-owner',null,text,'es');
   assert(result==='Hola, João! https://example.com 123','Must return provider translation');
   assert(request.messages[1].content===text,'Original must not be changed');
   assert(request.messages[0].content.includes('Español'),'Must request saved language');

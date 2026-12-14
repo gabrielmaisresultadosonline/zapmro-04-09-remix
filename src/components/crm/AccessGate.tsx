@@ -5,29 +5,54 @@ import { Button } from "@/components/ui/button";
 import AccessLockOverlay from "@/components/crm/AccessLockOverlay";
 import { PlanModeContext } from "@/lib/planAccess";
 import OnlinePresence from "@/components/crm/OnlinePresence";
-
+import {
+  COMMERCIAL_ACCESS_RECHECK_EVENT,
+  readFreeTrialEnabled,
+  resolveCommercialAccess,
+  type CommercialProfile,
+} from "@/lib/commercialAccess";
 
 type Status =
   | { kind: "loading" }
   | { kind: "no-auth" }
-  | { kind: "allowed"; mode: "admin" | "paid" | "trial" | "grandfathered"; daysLeft?: number }
-  | { kind: "blocked"; reason: "trial" | "paid" };
+  | { kind: "allowed"; mode: "admin" | "paid" | "trial" | "unpaid"; daysLeft?: number }
+  | { kind: "blocked"; reason: "trial" | "paid" | "plan_required" };
+
+async function hasConnectedWhatsapp(userId: string): Promise<boolean> {
+  try {
+    const { data: numbers, error } = await (supabase as any)
+      .from("crm_whatsapp_numbers")
+      .select("id")
+      .eq("user_id", userId)
+      .not("meta_access_token", "is", null)
+      .not("meta_phone_number_id", "is", null)
+      .neq("meta_access_token", "")
+      .neq("meta_phone_number_id", "")
+      .limit(1);
+    if (!error && numbers?.length) return true;
+
+    // Compatibilidade com conexões antigas que ainda não foram copiadas para a lista.
+    const { data: legacy } = await supabase
+      .from("crm_settings")
+      .select("meta_access_token, meta_phone_number_id")
+      .eq("user_id", userId)
+      .maybeSingle();
+    return Boolean(legacy?.meta_access_token && legacy?.meta_phone_number_id);
+  } catch {
+    // Em falha de leitura, a tela de conexão continua disponível. O servidor
+    // também verifica o plano antes de qualquer envio.
+    return false;
+  }
+}
 
 export default function AccessGate({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<Status>(() => {
-    // Um acesso vindo do Admin Central precisa começar obrigatoriamente em
-    // loading. Caso contrário, um "no-auth" antigo salvo neste domínio pode
-    // redirecionar para /crm/login antes que o token seja validado.
     const hasAdminToken = new URLSearchParams(window.location.search).has("admin_token");
     if (hasAdminToken) return { kind: "loading" };
-
-    // Tenta recuperar estado cacheado para evitar flash verde em refreshes
     try {
-      const cached = localStorage.getItem('crm_access_status');
+      const cached = localStorage.getItem("crm_access_status");
       if (cached) {
         const parsed = JSON.parse(cached) as Status;
-        // Estados de autenticação ausente ou carregamento nunca devem persistir
-        // entre navegações. A sessão real será conferida no efeito abaixo.
         if (parsed.kind === "allowed" || parsed.kind === "blocked") return parsed;
       }
     } catch {}
@@ -35,60 +60,46 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
   });
 
   useEffect(() => {
-    // Persiste somente decisões de acesso. Salvar "no-auth" criava um redirect
-    // síncrono na próxima abertura e impedia o login administrativo por token.
     try {
       if (status.kind === "allowed" || status.kind === "blocked") {
-        localStorage.setItem('crm_access_status', JSON.stringify(status));
+        localStorage.setItem("crm_access_status", JSON.stringify(status));
       } else {
-        localStorage.removeItem('crm_access_status');
+        localStorage.removeItem("crm_access_status");
       }
     } catch {}
   }, [status]);
 
   useEffect(() => {
-    let cancel = false;
+    let cancelled = false;
+    let sequence = 0;
+
     async function check() {
+      const currentSequence = ++sequence;
       try {
-        // O acesso administrativo chega diretamente no domínio oficial com um
-        // token de uso único. Ele precisa ser validado antes da checagem normal,
-        // pois este componente envolve o CRM e é montado antes da página.
         const params = new URLSearchParams(window.location.search);
         const adminToken = params.get("admin_token");
         if (adminToken) {
           await supabase.auth.signOut({ scope: "local" });
-          // generateLink({ type: "magiclink" }) produz um token que deve ser
-          // confirmado como magiclink. Usar "email" aqui rejeitava o token e
-          // o AccessGate enviava o administrador para /crm/login.
-          let verification = await supabase.auth.verifyOtp({
-            type: "magiclink",
-            token_hash: adminToken,
-          });
-          // Compatibilidade com tokens gerados por versões anteriores do Auth.
+          let verification = await supabase.auth.verifyOtp({ type: "magiclink", token_hash: adminToken });
           if (verification.error) {
-            verification = await supabase.auth.verifyOtp({
-              type: "email",
-              token_hash: adminToken,
-            });
+            verification = await supabase.auth.verifyOtp({ type: "email", token_hash: adminToken });
           }
           if (verification.error || !verification.data.session) {
             throw verification.error || new Error("Sessão administrativa não foi criada");
           }
-
           params.delete("admin_token");
           const cleanUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
           window.history.replaceState({}, "", cleanUrl);
         }
 
-        // Use the already validated login session here. Calling /user on every
-        // route entry could hang the whole screen when that endpoint was slow.
         const { data: { session } } = await supabase.auth.getSession();
         const user = session?.user;
         if (!user) {
-          if (!cancel) setStatus({ kind: "no-auth" });
+          if (!cancelled) setStatus({ kind: "no-auth" });
           return;
         }
-        const profileResult = await Promise.race([
+
+        const profileRequest = Promise.race([
           supabase
             .from("crm_profiles")
             .select("role, trial_ends_at, access_until, is_paid")
@@ -98,60 +109,50 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
             window.setTimeout(() => resolve({ data: null, error: { message: "timeout" } }), 8000);
           }),
         ]);
+        const [profileResult, freeTrialEnabled] = await Promise.all([
+          profileRequest,
+          readFreeTrialEnabled(),
+        ]);
         const { data: profile, error: profileError } = profileResult;
+        const connected = freeTrialEnabled ? false : await hasConnectedWhatsapp(user.id);
+        if (cancelled || currentSequence !== sequence) return;
 
-        if (profileError) {
-          console.error("[AccessGate] Erro ao carregar perfil:", profileError);
-          // Se houver erro no banco, permitimos acesso temporário ou forçamos logout se for fatal
-          // Aqui vamos assumir grandfathered se não conseguirmos ler, para não travar o usuário
-        }
+        console.info("[AccessGate] plano:", {
+          role: profile?.role,
+          is_paid: profile?.is_paid,
+          access_until: profile?.access_until,
+          trial_ends_at: profile?.trial_ends_at,
+          teste_gratis_ativo: freeTrialEnabled,
+          whatsapp_conectado: connected,
+          erro: profileError?.message,
+        });
+        if (profileError) console.error("[AccessGate] Erro ao carregar perfil:", profileError);
 
-        console.info("[AccessGate] plano:", { role: profile?.role, is_paid: profile?.is_paid, access_until: profile?.access_until, trial_ends_at: profile?.trial_ends_at, erro: profileError?.message });
-        if (profileError || !profile) {
-          // Sem conseguir confirmar pagamento: CRM abre, mas recursos pagos ficam travados.
-          if (!cancel) setStatus({ kind: "allowed", mode: "trial" });
-          return;
+        const access = resolveCommercialAccess(
+          (profile || null) as CommercialProfile | null,
+          freeTrialEnabled,
+          connected,
+        );
+        if (access.mode !== "blocked") {
+          setStatus({ kind: "allowed", mode: access.mode, daysLeft: access.daysLeft });
+        } else {
+          setStatus({ kind: "blocked", reason: access.reason });
         }
-
-        if (profile?.role === "super_admin" || profile?.role === "admin") {
-          if (!cancel) setStatus({ kind: "allowed", mode: "admin" });
-          return;
-        }
-
-        const now = Date.now();
-        const accessUntil = profile?.access_until ? new Date(profile.access_until).getTime() : 0;
-        const trialEnds = profile?.trial_ends_at ? new Date(profile.trial_ends_at).getTime() : 0;
-
-        if (profile?.is_paid && accessUntil > now) {
-          const daysLeft = Math.ceil((accessUntil - now) / 86400000);
-          if (!cancel) setStatus({ kind: "allowed", mode: "paid", daysLeft });
-          return;
-        }
-        if (profile?.is_paid && accessUntil <= now && accessUntil > 0) {
-          if (!cancel) setStatus({ kind: "blocked", reason: "paid" });
-          return;
-        }
-        if (!profile?.trial_ends_at) {
-          // Sem plano pago e sem data de teste = cadastro novo que ainda não
-          // conectou o WhatsApp (o teste de 2 dias começa na conexão). Recursos
-          // pagos ficam travados igual ao teste.
-          if (!cancel) setStatus({ kind: "allowed", mode: "trial" });
-          return;
-        }
-        if (trialEnds > now) {
-          const daysLeft = Math.ceil((trialEnds - now) / 86400000);
-          if (!cancel) setStatus({ kind: "allowed", mode: "trial", daysLeft });
-          return;
-        }
-        if (!cancel) setStatus({ kind: "blocked", reason: "trial" });
       } catch (err) {
         console.error("[AccessGate] Erro crítico no check:", err);
-        // Fallback para não travar na tela verde se algo quebrar no código
-        if (!cancel) setStatus({ kind: "no-auth" });
+        if (!cancelled && currentSequence === sequence) setStatus({ kind: "no-auth" });
       }
     }
-    check();
-    return () => { cancel = true; };
+
+    void check();
+    const recheck = () => { void check(); };
+    window.addEventListener(COMMERCIAL_ACCESS_RECHECK_EVENT, recheck);
+    const interval = window.setInterval(recheck, 30000);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(COMMERCIAL_ACCESS_RECHECK_EVENT, recheck);
+      window.clearInterval(interval);
+    };
   }, []);
 
   if (status.kind === "loading") {
@@ -170,26 +171,15 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
   if (status.kind === "blocked") {
     const plans = [
       { name: "Mensal", price: "R$ 97", per: "/mês", href: "/vendas#precos", highlight: false },
-      { name: "6 Meses", price: "R$ 77", per: "/mês", href: "/vendas#precos", highlight: true, badge: "Mais popular" },
-      { name: "Anual", price: "R$ 61", per: "/mês", href: "/vendas#precos", highlight: false, badge: "Melhor preço" },
+      { name: "3 Meses", price: "R$ 247", per: "/3 meses", href: "/vendas#precos", highlight: true, badge: "Mais popular" },
+      { name: "6 Meses", price: "R$ 447", per: "/6 meses", href: "/vendas#precos", highlight: false },
     ];
     return (
       <div className="relative min-h-screen">
-        {/* CRM continua renderizando ao fundo, mas travado */}
-        <div
-          aria-hidden
-          className="pointer-events-none select-none"
-          style={{ filter: "blur(10px) brightness(0.35)" }}
-        >
+        <div aria-hidden className="pointer-events-none select-none" style={{ filter: "blur(10px) brightness(0.35)" }}>
           {children}
         </div>
-        {/* Overlay bloqueando toda interação */}
-        <div
-          className="fixed inset-0 z-[9998] bg-black/80 backdrop-blur-md"
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => e.preventDefault()}
-        />
-        {/* Popup central */}
+        <div className="fixed inset-0 z-[9998] bg-black/80 backdrop-blur-md" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.preventDefault()} />
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 overflow-y-auto">
           <div className="w-full max-w-2xl bg-white rounded-3xl shadow-2xl border-2 border-red-200 my-8 overflow-hidden">
             <div className="bg-gradient-to-r from-red-600 to-orange-500 text-white p-6 text-center">
@@ -197,13 +187,13 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
                 <Lock className="h-8 w-8 text-white" />
               </div>
               <h1 className="text-2xl md:text-3xl font-black mb-1">
-                🔒 Seu acesso foi travado
+                {status.reason === "plan_required" ? "Compre um plano para usar o CRM" : "Seu acesso foi travado"}
               </h1>
               <p className="text-white/90 text-sm md:text-base">
-                {status.reason === "trial"
-                  ? "Seus 2 dias de teste grátis terminaram."
-                  : "Seu plano venceu."}{" "}
-                Para continuar usando o CRM, escolha um plano abaixo ou fale com o administrador.
+                {status.reason === "trial" && "Seus 2 dias de teste grátis terminaram. "}
+                {status.reason === "paid" && "Seu plano venceu. "}
+                {status.reason === "plan_required" && "Seu cadastro e sua conexão continuam salvos. Para utilizar, compre um plano ou fale com nosso suporte. "}
+                {status.reason !== "plan_required" && "Para continuar usando o CRM, escolha um plano abaixo ou fale com nosso suporte."}
               </p>
             </div>
 
@@ -213,20 +203,12 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
                   <a
                     key={p.name}
                     href={p.href}
-                    className={`relative rounded-2xl border-2 p-4 text-center transition hover:scale-[1.02] ${
-                      p.highlight
-                        ? "border-green-500 bg-green-50 shadow-lg"
-                        : "border-slate-200 bg-white hover:border-green-400"
-                    }`}
+                    className={`relative rounded-2xl border-2 p-4 text-center transition hover:scale-[1.02] ${p.highlight ? "border-green-500 bg-green-50 shadow-lg" : "border-slate-200 bg-white hover:border-green-400"}`}
                   >
                     {p.badge && (
-                      <span className="absolute -top-2 left-1/2 -translate-x-1/2 bg-green-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap">
-                        {p.badge}
-                      </span>
+                      <span className="absolute -top-2 left-1/2 -translate-x-1/2 bg-green-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap">{p.badge}</span>
                     )}
-                    <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
-                      {p.name}
-                    </div>
+                    <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide">{p.name}</div>
                     <div className="mt-1">
                       <span className="text-2xl font-black text-slate-900">{p.price}</span>
                       <span className="text-xs text-slate-500">{p.per}</span>
@@ -238,21 +220,17 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
                 ))}
               </div>
 
-              <Button
-                onClick={() => (window.location.href = "/vendas#precos")}
-                size="lg"
-                className="w-full bg-green-600 hover:bg-green-700 text-white font-bold text-base"
-              >
-                <Sparkles className="w-5 h-5 mr-2" /> Ver todos os planos e comprar agora
+              <Button onClick={() => (window.location.href = "/vendas#precos")} size="lg" className="w-full bg-green-600 hover:bg-green-700 text-white font-bold text-base">
+                <Sparkles className="w-5 h-5 mr-2" /> Compre um plano
               </Button>
 
               <a
-                href={`https://wa.me/555192835863?text=${encodeURIComponent('Ola estou usando o zapmro API oficial, meu acesso foi TRAVADO !')}`}
+                href={`https://wa.me/555192835863?text=${encodeURIComponent("Olá! Já cadastrei e conectei meu WhatsApp no ZAPMRO. Quero comprar um plano ou receber liberação do suporte.")}`}
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center justify-center gap-2 w-full text-center rounded-md border-2 border-green-600 text-green-700 hover:bg-green-50 font-semibold py-2.5"
               >
-                <MessageCircle className="w-4 h-4" /> Falar com o administrador no WhatsApp
+                <MessageCircle className="w-4 h-4" /> Fale com nosso suporte
               </a>
 
               <button
@@ -264,10 +242,7 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
               >
                 Sair da conta
               </button>
-
-              <p className="text-[11px] text-center text-slate-400 pt-1">
-                Já pagou? Aguarde alguns instantes — a liberação é automática após o pagamento.
-              </p>
+              <p className="text-[11px] text-center text-slate-400 pt-1">Já pagou ou recebeu liberação? Aguarde alguns instantes e a tela será liberada automaticamente.</p>
             </div>
           </div>
         </div>
@@ -275,12 +250,12 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
     );
   }
 
+  const showTopBanner = status.mode === "trial" || (status.mode === "paid" && (status.daysLeft ?? 999) <= 3);
   return (
     <PlanModeContext.Provider value={status.mode}>
       <AccessLockOverlay />
       <OnlinePresence />
       {status.mode === "trial" && (
-
         <div className="fixed top-0 inset-x-0 z-50 bg-red-600 text-white text-center text-sm font-semibold py-2 px-4 shadow">
           🔒 {status.daysLeft !== undefined
             ? <>Teste grátis: {status.daysLeft} dia{status.daysLeft === 1 ? "" : "s"} restante{status.daysLeft === 1 ? "" : "s"}</>
@@ -291,19 +266,10 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
       )}
       {status.mode === "paid" && status.daysLeft !== undefined && status.daysLeft <= 3 && (
         <div className="fixed top-0 inset-x-0 z-50 bg-orange-500 text-white text-center text-sm font-semibold py-2 px-4 shadow">
-          ⚠️ Seu plano vence em {status.daysLeft} dia{status.daysLeft === 1 ? "" : "s"} —{" "}
-          <a href="/vendas#precos" className="underline">renove agora</a> para não travar o CRM.
+          ⚠️ Seu plano vence em {status.daysLeft} dia{status.daysLeft === 1 ? "" : "s"} — <a href="/vendas#precos" className="underline">renove agora</a> para não travar o CRM.
         </div>
       )}
-      <div
-        className={
-          status.mode === "trial" || (status.mode === "paid" && (status.daysLeft ?? 999) <= 3)
-            ? "pt-9"
-            : ""
-        }
-      >
-        {children}
-      </div>
+      <div className={showTopBanner ? "pt-9" : ""}>{children}</div>
     </PlanModeContext.Provider>
   );
 }

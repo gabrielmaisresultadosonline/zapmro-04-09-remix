@@ -11,6 +11,7 @@ import {
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -82,6 +83,8 @@ export default function TrialsPanel({ creds }: Props) {
   const [debugLog, setDebugLog] = useState<string[]>([]);
   const [onlyConnected, setOnlyConnected] = useState(false);
   const [accessId, setAccessId] = useState<string | null>(null);
+  const [freeTrialEnabled, setFreeTrialEnabled] = useState(false);
+  const [savingTrialSetting, setSavingTrialSetting] = useState(false);
 
   /** Abre o CRM do cadastro (mesma ação "Acessar WhatsApp" da aba Cadastros). */
   const handleAccess = async (t: Trial) => {
@@ -131,11 +134,31 @@ export default function TrialsPanel({ creds }: Props) {
 
   useEffect(() => {
     load();
+    void adminRead<{ freeTrialEnabled?: boolean }>("commercial_access_get", creds)
+      .then((data) => { if (mountedRef.current) setFreeTrialEnabled(data.freeTrialEnabled === true); })
+      .catch(() => { if (mountedRef.current) setFreeTrialEnabled(false); });
     const iv = setInterval(() => load(true), 60000);
     return () => clearInterval(iv);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+
+  const changeFreeTrial = async (enabled: boolean) => {
+    if (savingTrialSetting) return;
+    setSavingTrialSetting(true);
+    try {
+      await adminCall("commercial_access_save", creds, { freeTrialEnabled: enabled });
+      setFreeTrialEnabled(enabled);
+      toast.success(enabled
+        ? "Teste grátis ativado: os 2 dias começam ao conectar o WhatsApp."
+        : "Teste grátis desativado: usar o CRM conectado agora exige plano ou liberação do suporte.");
+      void load(true);
+    } catch (e) {
+      toast.error(adminErrorMessage(e, "Não foi possível salvar a opção do teste grátis"));
+    } finally {
+      setSavingTrialSetting(false);
+    }
+  };
 
   const approve = async (t: Trial) => {
     const plan = selectedPlan[t.id] || "mensal";
@@ -281,6 +304,32 @@ export default function TrialsPanel({ creds }: Props) {
 
   return (
     <div className="space-y-4">
+      <Card className="border-[#E8F5F1] bg-white p-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="font-bold text-[#075E54]">Oferecer teste grátis de 2 dias</h2>
+              <Badge className={freeTrialEnabled ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"}>
+                {freeTrialEnabled ? "Ativado" : "Desativado"}
+              </Badge>
+            </div>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {freeTrialEnabled
+                ? "O teste começa quando o cliente conecta o WhatsApp. Recursos pagos continuam bloqueados."
+                : "O cliente pode cadastrar e conectar. Para usar o CRM conectado, precisa comprar um plano ou falar com o suporte."}
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="text-sm font-medium text-[#075E54]">{freeTrialEnabled ? "Ativado" : "Desativado"}</span>
+            <Switch
+              aria-label="Ativar ou desativar teste grátis"
+              checked={freeTrialEnabled}
+              disabled={savingTrialSetting}
+              onCheckedChange={(value) => void changeFreeTrial(value)}
+            />
+          </div>
+        </div>
+      </Card>
       {debugLog.length > 0 && (
         <details className="rounded-lg border bg-[#F0FDF4] p-2 text-xs text-[#075E54]">
           <summary className="cursor-pointer font-medium">Log da leitura do servidor</summary>
@@ -515,9 +564,10 @@ export default function TrialsPanel({ creds }: Props) {
       </Card>
 
       <p className="text-xs text-muted-foreground">
-        Os 2 dias de teste só começam a contar quando o usuário conecta o WhatsApp no CRM.
-        Antes disso ele fica em "Aguardando WhatsApp". Depois de expirar, o CRM bloqueia
-        com popup até liberar um plano (manual aqui ou automático via webhook InfinitePay).
+        {freeTrialEnabled
+          ? 'Com o teste ativado, os 2 dias começam ao conectar o WhatsApp. Depois de expirar, o CRM pede um plano.'
+          : 'Com o teste desativado, cadastro e conexão continuam disponíveis; o uso do CRM conectado pede plano ou suporte.'}
+        {' '}A liberação manual continua disponível em cada cadastro.
       </p>
     </div>
   );

@@ -1,4 +1,5 @@
 import { useIsTrialPlan } from "@/lib/planAccess";
+import { requestCommercialAccessRecheck } from "@/lib/commercialAccess";
 import PaidFeatureLock from "@/components/crm/PaidFeatureLock";
 import { UnsupportedMessageDiagnostic } from "@/components/crm/UnsupportedMessageDiagnostic";
 import { convertToWhatsAppVoice } from '@/lib/audioConvert';
@@ -1346,29 +1347,9 @@ const CRM = () => {
            const { data: { session } } = await supabase.auth.getSession();
            const user = session?.user;
         if (user) localStorage.setItem(`crm_whatsapp_connected_${user.id}`, 'true');
-        // Ativa o teste grátis de 2 dias no momento em que o WhatsApp é conectado
-        // (apenas se o usuário ainda não tem trial ativo e não é pago).
-        if (user) {
-          try {
-            const { data: prof } = await supabase
-              .from('crm_profiles')
-              .select('trial_ends_at, is_paid, access_until')
-              .eq('user_id', user.id)
-              .maybeSingle();
-            const nowMs = Date.now();
-            const accessUntilMs = prof?.access_until ? new Date(prof.access_until).getTime() : 0;
-            const isPaidActive = !!prof?.is_paid && accessUntilMs > nowMs;
-            if (!prof?.trial_ends_at && !isPaidActive) {
-              const trialEnds = new Date(nowMs + 2 * 86400000).toISOString();
-              await supabase
-                .from('crm_profiles')
-                .update({ trial_ends_at: trialEnds })
-                .eq('user_id', user.id);
-              toast({ title: '🎁 Teste grátis iniciado!', description: 'Você tem 2 dias completos para testar o CRM.' });
-            }
-          } catch (err) {
-            console.error('[trial] erro ao ativar teste após conexão do WhatsApp', err);
-          }
+        // O servidor só inicia o teste quando a opção está ativa no AdminCentral.
+        if (data.trialStarted === true) {
+          toast({ title: '🎁 Teste grátis iniciado!', description: 'Você tem 2 dias completos para testar o CRM.' });
         }
         addConnectionLog('success', 'Conexão salva no CRM com sucesso', data);
         // Grava na lista de WhatsApps já agora — inclusive "Reconectar", que
@@ -1397,6 +1378,8 @@ const CRM = () => {
         }));
         toast({ title: 'WhatsApp conectado!', description: `WABA: ${data.waba_id || '—'} · Phone: ${data.phone_number_id || '—'}` });
         await fetchData(false);
+        // Se não houver teste ou plano, a próxima etapa mostra compra/suporte sem apagar a conexão.
+        requestCommercialAccessRecheck();
       } catch (e: any) {
         addConnectionLog('error', 'Erro ao finalizar conexão no CRM', { message: e?.message || String(e) });
         toast({ title: 'Erro ao conectar', description: e?.message || String(e), variant: 'destructive' });

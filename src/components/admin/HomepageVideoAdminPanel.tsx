@@ -158,7 +158,7 @@ export default function HomepageVideoAdminPanel({ creds }: { creds: AdminCreds |
             <div className="rounded-xl bg-[#25D366]/10 p-2.5 text-[#128C7E]"><Film className="h-6 w-6" /></div>
             <div>
               <h2 className="text-lg font-bold text-[#075E54]">Vídeo da página inicial</h2>
-              <p className="mt-1 text-sm text-[#128C7E]/70">Envie o MP4 exibido abaixo do texto principal, acima dos botões de plano e teste grátis.</p>
+              <p className="mt-1 text-sm text-[#128C7E]/70">Envie o MP4 exibido abaixo do texto principal, acima dos botões de plano e cadastro.</p>
             </div>
           </div>
           <Button variant="outline" size="sm" onClick={load} disabled={loading || uploading} className="border-[#E8F5F1] bg-white text-[#075E54]">

@@ -10,6 +10,7 @@ import HomeHeroVideo from "@/components/sales/HomeHeroVideo";
 import WindowRulesSection from "@/components/sales/WindowRulesSection";
 import { useEffect, useState } from "react";
 import { trackZapmro } from "@/lib/zapmroSalesPixel";
+import { useFreeTrialEnabled } from "@/lib/commercialAccess";
  import whatsappGirlBgImg from "@/assets/whatsapp-meta-hero.png";
  const metaBgImg = "https://images.unsplash.com/photo-1620712943543-bcc4688e7485?auto=format&fit=crop&q=80&w=2000";
 const professionalButtonsImg = "https://images.unsplash.com/photo-1516321497487-e288fb19713f?auto=format&fit=crop&q=80&w=800";
@@ -22,6 +23,7 @@ const appDashboardImg = "https://images.unsplash.com/photo-1675271591211-126ad94
      const [buyOpen, setBuyOpen] = useState(false);
      const [buyPlan, setBuyPlan] = useState<PlanKey>("mensal");
       const [menuOpen, setMenuOpen] = useState(false);
+     const freeTrialEnabled = useFreeTrialEnabled();
      const openBuy = (p: PlanKey) => { setBuyPlan(p); setBuyOpen(true); };
      useEffect(() => { void trackZapmro("PageView"); }, []);
     // Promoção sem juros vale até 31/12/2026 (horário de Brasília); depois troca sozinha para "Feliz 2027".
@@ -124,7 +126,7 @@ const appDashboardImg = "https://images.unsplash.com/photo-1675271591211-126ad94
               WhatsApp API Oficial
             </h1>
             <p className="text-xl md:text-2xl text-slate-700 mb-6 max-w-3xl mx-auto leading-relaxed">
-              Não perca nunca mais o seu número! Utilize a forma correta para não ter problema. <span className="font-semibold text-green-600">Teste grátis 2 dias.</span>
+              Não perca nunca mais o seu número! Utilize a forma correta para não ter problema.{freeTrialEnabled && <span className="font-semibold text-green-600"> Teste grátis 2 dias.</span>}
             </p>
            <p className="text-xl text-slate-600 mb-10 max-w-2xl mx-auto">
              Atenda seus clientes de forma profissional, automatize suas vendas e tenha a segurança de uma conexão oficial sem riscos de bloqueio.
@@ -141,13 +143,13 @@ const appDashboardImg = "https://images.unsplash.com/photo-1675271591211-126ad94
                </Button>
              <Link to="/crm/login?mode=register">
                <Button size="lg" className="bg-green-600 hover:bg-green-700 text-white text-lg px-8 py-6 rounded-2xl w-full sm:w-auto shadow-lg shadow-green-200 group">
-                 Teste grátis por 2 dias
+                 {freeTrialEnabled ? 'Teste grátis por 2 dias' : 'Cadastre-se e conecte seu WhatsApp'}
                  <ArrowRight className="ml-2 w-5 h-5 group-hover:translate-x-1 transition-transform" />
                </Button>
              </Link>
               <div className="flex items-center gap-2 text-sm text-slate-500">
                 <ShieldCheck className="w-5 h-5 text-green-600" />
-                 Sem cartão • Acesso trava após 2 dias
+                  {freeTrialEnabled ? 'Sem cartão • Acesso trava após 2 dias' : 'Cadastro e conexão • Plano necessário para usar o CRM'}
               </div>
             </div>
 

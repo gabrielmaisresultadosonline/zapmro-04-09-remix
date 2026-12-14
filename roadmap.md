@@ -1,5 +1,10 @@
 # Roadmap
 
+- [x] Desativar o teste grátis por padrão, com interruptor persistente no AdminCentral e regra única no site, cadastro, CRM e servidor.
+- [x] Permitir cadastro e conexão sem plano; exigir compra ou liberação do suporte para usar um WhatsApp conectado enquanto o teste estiver desativado.
+- [x] Validar as regras com testes, conferir as telas públicas e registrar a migração 154 para a VPS.
+- [ ] Aplicar migração 154 e validar o interruptor e uma conta sem plano na VPS: depende da atualização externa e de uma sessão real do usuário.
+
 - [x] Registrar status comercial e compras aprovadas na ficha do contato, com origem histórica dos anúncios e envio idempotente à Conversions API for Business Messaging.
 - [x] Criar ajustes protegidos de Dataset/token/WABA, orientação de configuração e teste de conexão sem expor o token.
 - [x] Validar nove regras, incluindo isolamento por usuário/número, confirmação simulada, token oculto, desktop/celular, tipagem e compilação.

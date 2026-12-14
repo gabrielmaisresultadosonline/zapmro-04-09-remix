@@ -10,6 +10,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Checkbox } from '@/components/ui/checkbox';
 import MetaApiTermsDialog from '@/components/MetaApiTermsDialog';
 import { trackZapmro } from '@/lib/zapmroSalesPixel';
+import { useFreeTrialEnabled } from '@/lib/commercialAccess';
 
 const LOGIN_TIMEOUT_MS = 60000;
 
@@ -58,6 +59,7 @@ const CRMLogin = () => {
    const [rememberMe, setRememberMe] = useState(true);
    const [termsOpen, setTermsOpen] = useState(false);
    const [termsAccepted, setTermsAccepted] = useState(false);
+   const freeTrialEnabled = useFreeTrialEnabled();
    const location = useLocation();
    useEffect(() => { void trackZapmro('PageView'); }, []);
    useEffect(() => {
@@ -115,8 +117,7 @@ const CRMLogin = () => {
            // The very first registered user becomes super_admin
            const role = (count === 0) ? 'super_admin' : 'user';
 
-             // Cria perfil sem iniciar o teste — os 2 dias começam a contar
-             // apenas quando o usuário conectar o WhatsApp no /crm.
+             // O teste só começa na conexão e somente quando estiver ativado no AdminCentral.
              const { error: profileError } = await supabase
               .from('crm_profiles')
               .insert({
@@ -135,9 +136,12 @@ const CRMLogin = () => {
                description: "Você foi definido como administrador central por ser o primeiro cadastro.",
              });
             } else {
-              toast({
-                title: "🎁 2 dias de teste grátis ativados!",
-                description: "Conecte seu WhatsApp no CRM para ativar os 2 dias de teste grátis.",
+              toast(freeTrialEnabled ? {
+                title: "🎁 2 dias de teste grátis disponíveis!",
+                description: "Conecte seu WhatsApp no CRM para iniciar os 2 dias de teste grátis.",
+              } : {
+                title: "Cadastro realizado!",
+                description: "Agora conecte seu WhatsApp. Para utilizar o CRM, compre um plano ou fale com nosso suporte.",
               });
            }
          }
@@ -273,7 +277,7 @@ const CRMLogin = () => {
            <p className="text-green-600/70 font-medium text-sm text-center">Gestão Profissional de WhatsApp</p>
           <div className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-amber-100 to-green-100 border border-green-200 text-green-800 text-sm font-bold shadow-sm">
             <Gift className="w-4 h-4 text-amber-600" />
-            Inicie grátis 2 dias — cadastre-se ou faça login
+            {freeTrialEnabled ? 'Inicie grátis 2 dias — cadastre-se ou faça login' : 'Cadastre-se e conecte seu WhatsApp'}
           </div>
          </div>
 

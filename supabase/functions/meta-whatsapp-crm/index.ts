@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
-import { isTrialOnlyUser } from '../_shared/plan-access.ts';
+import { commercialUsageBlock, isTrialOnlyUser, startFreeTrialIfEnabled } from '../_shared/plan-access.ts';
 import { canExportGoogleContact, googleExportName } from '../_shared/google-contact-policy.ts';
 import { expandSettingsPerNumber, mergeNumberSettings, loadNumberSettings } from '../_shared/number-settings.ts'
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.42.0"
@@ -5442,6 +5442,10 @@ async function resolveConversationWindow(supabase: any, contact: any, to: string
 }
 
 async function handleInternalSendMessage(supabase: any, phoneNumberId: string, accessToken: string, params: any, contact: any, vpsTranscoderUrl?: string, userId?: string) {
+  const planBlock = await commercialUsageBlock(supabase, userId || contact?.user_id);
+  if (planBlock) {
+    return jsonResponse({ success: false, code: 'PAID_PLAN_REQUIRED', error: planBlock, message: planBlock }, 403);
+  }
   if (!phoneNumberId || !accessToken) {
     console.error('[SEND-MESSAGE] Falha: Credenciais ausentes', { phoneNumberId: !!phoneNumberId, accessToken: !!accessToken });
     throw new Error('Credenciais Meta não configuradas');
@@ -5762,6 +5766,10 @@ async function internalSendTemplate(
   providedContactId?: string,
   broadcastId?: string
 ) {
+  const planBlock = await commercialUsageBlock(supabase, contact?.user_id);
+  if (planBlock) {
+    return jsonResponse({ success: false, code: 'PAID_PLAN_REQUIRED', error: planBlock, message: planBlock }, 403);
+  }
   let dbTemplate: any = null;
   // Linha do template no banco (id/idioma/componentes) — usada para validar a
   // estrutura enviada e registrar os parâmetros no histórico.
@@ -7456,7 +7464,8 @@ async function fetchAndStoreIncomingMedia(
           console.log('[Embedded Signup] legacy settings update result', { ok: !updErr, error: updErr?.message || null })
         }
 
-        return new Response(JSON.stringify({ success: !updErr, error: updErr?.message, access_token_preview: access_token.slice(0, 12) + '...', waba_id, phone_number_id: resolvedPhoneNumberId, display_phone_number: resolvedDisplayPhone, verified_name: resolvedVerifiedName, business_id }), {
+        const trialStarted = !updErr && await startFreeTrialIfEnabled(supabase, userId);
+        return new Response(JSON.stringify({ success: !updErr, error: updErr?.message, trialStarted, access_token_preview: access_token.slice(0, 12) + '...', waba_id, phone_number_id: resolvedPhoneNumberId, display_phone_number: resolvedDisplayPhone, verified_name: resolvedVerifiedName, business_id }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         })
       } catch (e: any) {

@@ -6054,6 +6054,16 @@ const CRM = () => {
     });
   };
 
+  const openMetaMessagingLimits = () => {
+    void openMetaPage(({ businessId, wabaId }) => {
+      const params = new URLSearchParams();
+      if (businessId) params.set('business_id', businessId);
+      if (wabaId) params.set('asset_id', wabaId);
+      const qs = params.toString();
+      return `https://business.facebook.com/latest/whatsapp_manager/messaging_limits${qs ? `?${qs}` : ''}`;
+    });
+  };
+
   // Multi-WhatsApp habilitado: escolhe qual número abrir antes das conversas.
   // Seletor de WhatsApp: aparece para todos os cadastros (mesmo com 1 número liberado).
   const multiNumberEnabled = maxWhatsAppNumbers >= 1;
@@ -10818,6 +10828,33 @@ const CRM = () => {
                           >
                             <CreditCard className="w-5 h-5" />
                             Ir para Central de Pagamentos Meta
+                          </Button>
+                        </AccordionContent>
+                      </AccordionItem>
+
+                      <AccordionItem value="messaging-limits" className="border rounded-2xl bg-card overflow-hidden shadow-sm">
+                        <AccordionTrigger className="px-6 py-4 hover:no-underline hover:bg-muted/30 transition-colors">
+                          <div className="flex items-center gap-3 text-left">
+                            <div className="p-2 rounded-lg bg-sky-100 text-sky-700"><Zap className="w-5 h-5" /></div>
+                            <div>
+                              <CardTitle className="text-lg">Limite de mensagens ?</CardTitle>
+                              <CardDescription className="text-[11px]">Entenda quantos contatos você pode alcançar.</CardDescription>
+                            </div>
+                          </div>
+                        </AccordionTrigger>
+                        <AccordionContent className="px-6 pb-6 pt-2 space-y-4 border-t">
+                          <div className="bg-sky-50 dark:bg-sky-900/20 border border-sky-200 dark:border-sky-800 p-4 rounded-xl mt-2 space-y-1">
+                            <p className="text-sm text-sky-900 dark:text-sky-200 leading-relaxed">
+                              O limite de mensagens é baseado no uso: quanto mais você usa, mais você consegue disparar mensagens para contatos.
+                            </p>
+                            <p className="text-xs text-sky-800/80 dark:text-sky-300/80">Veja qual é o seu limite atualmente na Meta.</p>
+                          </div>
+                          <Button
+                            className="w-full h-12 bg-[#00875A] hover:bg-[#00875A]/90 text-white font-bold rounded-xl shadow-lg shadow-[#00875A]/20 gap-2"
+                            onClick={() => openMetaMessagingLimits()}
+                          >
+                            <Zap className="w-5 h-5" />
+                            Veja qual é seu limite atualmente? Clique aqui
                           </Button>
                         </AccordionContent>
                       </AccordionItem>

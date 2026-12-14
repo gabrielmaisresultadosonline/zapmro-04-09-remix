@@ -141,3 +141,8 @@
 - [x] Remover o plano de 3 meses dos cards da página inicial, deixando Mensal, 6 Meses e Anual.
 - [x] Tirar o plano de 3 meses do aviso "Compre um plano" do CRM e levar o destaque de mais popular para 6 Meses.
 - [x] Conferir na página inicial os três planos, os preços e o layout, sem erros de execução.
+
+- [x] Abrir a configuração do token da OpenAI em uma janela sobreposta, sem trocar de aba nem perder templates ou fluxos em edição.
+- [x] Validar a chave antes de salvar, manter a janela aberta em caso de erro e fechá-la somente após o salvamento.
+- [x] Testar preservação do conteúdo, erros de token, compilação e a interação no navegador em computador e celular.
+- [ ] Conferir o salvamento com uma chave real dentro de um template ou fluxo autenticado: depende da conta e da chave OpenAI do usuário.

@@ -1,6 +1,7 @@
 import { useIsTrialPlan } from "@/lib/planAccess";
 import { requestCommercialAccessRecheck } from "@/lib/commercialAccess";
 import PaidFeatureLock from "@/components/crm/PaidFeatureLock";
+import { ApiKeySettingsDialog } from "@/components/crm/ApiKeySettingsDialog";
 import { UnsupportedMessageDiagnostic } from "@/components/crm/UnsupportedMessageDiagnostic";
 import { convertToWhatsAppVoice } from '@/lib/audioConvert';
 import { fetchNumberSettings, overlayNumberSettings, saveNumberSettings, splitNumberSettings } from "@/lib/numberSettings";
@@ -633,16 +634,11 @@ const CRM = () => {
       try { localStorage.setItem('crm_active_tab', activeTab); } catch {}
     }, [activeTab]);
     const [aiEngineAccordion, setAiEngineAccordion] = useState<string>('');
+    const [apiKeyDialogOpen, setApiKeyDialogOpen] = useState(false);
     useEffect(() => {
-      const open = () => {
-        setActiveTab('ai-agent');
-        setAiEngineAccordion('motor');
-        setTimeout(() => {
-          const el = document.getElementById('openai-api-key-input');
-          el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          (el as HTMLInputElement | null)?.focus();
-        }, 400);
-      };
+      // O aviso pode surgir dentro de um template, fluxo ou outro editor.
+      // Abrir uma janela sobreposta preserva toda a digitação ainda não salva.
+      const open = () => setApiKeyDialogOpen(true);
       if (consumeApiKeySettingsFlag()) open();
       window.addEventListener(OPEN_API_KEY_SETTINGS_EVENT, open);
       return () => window.removeEventListener(OPEN_API_KEY_SETTINGS_EVENT, open);
@@ -3016,6 +3012,20 @@ const CRM = () => {
   };
 
 
+  const updateOpenAiKeyDraft = (typed: string) => {
+    // O rascunho vale tanto para o Motor da IA quanto para a janela sobreposta.
+    // Assim, uma sincronização em segundo plano não apaga o que está sendo digitado.
+    openAiKeyDraftRef.current = typed;
+    if (validatedOpenAiKeyRef.current?.key !== typed.trim()) {
+      validatedOpenAiKeyRef.current = null;
+    }
+    setMetaSettings((previous: typeof metaSettings) => ({
+      ...previous,
+      openai_api_key: typed,
+    }));
+    setOpenAiKeyCheck({ state: 'idle' });
+  };
+
   /**
    * Checa a chave da OpenAI no servidor (a Meta/OpenAI não permite validar
    * direto do navegador com segurança). Retorna se pode prosseguir com o save.
@@ -3100,7 +3110,7 @@ const CRM = () => {
      setSaving(true);
      try {
        const { data: { user } } = await supabase.auth.getUser();
-       if (!user) return;
+       if (!user) return false;
  
         // Se o handler for usado como onClick direto, customSettings vem como
         // SyntheticEvent — ignorar e usar o estado atual.
@@ -3184,6 +3194,7 @@ const CRM = () => {
 
         toast({ title: "Configurações salvas!" });
        fetchData(false);
+       return true;
 
 
       } catch (error: any) {
@@ -3193,6 +3204,7 @@ const CRM = () => {
           description: error?.message || error?.details || String(error),
           variant: "destructive",
         });
+        return false;
      } finally {
        setSaving(false);
      }
@@ -9134,20 +9146,7 @@ const CRM = () => {
                                 type="password"
                                 placeholder="sk-..."
                                 value={metaSettings.openai_api_key}
-                                onChange={(e) => {
-                                  const typed = e.target.value;
-                                  // Rascunho em edição: nenhum recarregamento em
-                                  // segundo plano pode substituir este valor.
-                                  openAiKeyDraftRef.current = typed;
-                                  if (validatedOpenAiKeyRef.current?.key !== typed.trim()) {
-                                    validatedOpenAiKeyRef.current = null;
-                                  }
-                                  setMetaSettings((previous: typeof metaSettings) => ({
-                                    ...previous,
-                                    openai_api_key: typed,
-                                  }));
-                                  setOpenAiKeyCheck({ state: 'idle' });
-                                }}
+                                onChange={(e) => updateOpenAiKeyDraft(e.target.value)}
                                 onBlur={(e) => {
                                   const value = e.target.value.trim();
                                   if (openAiKeyDraftRef.current !== null) {
@@ -12691,6 +12690,18 @@ const CRM = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ApiKeySettingsDialog
+        open={apiKeyDialogOpen}
+        onOpenChange={setApiKeyDialogOpen}
+        value={String(metaSettings.openai_api_key || '')}
+        onValueChange={updateOpenAiKeyDraft}
+        onSave={async () => {
+          const key = String(metaSettings.openai_api_key || '').trim();
+          const check = await validateOpenAiKey(key);
+          if (!check.valid) return false;
+          return handleSaveSettings({ ...metaSettings, openai_api_key: key });
+        }}
+      />
     </SidebarProvider>
   );
 };

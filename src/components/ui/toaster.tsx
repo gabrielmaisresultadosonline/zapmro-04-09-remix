@@ -15,11 +15,11 @@ export function Toaster() {
               {description && <ToastDescription>{description}</ToastDescription>}
               {isApiKeyMessage(title, description) && (
                 <>
-                  <p className="text-xs opacity-90">Problema na chave/token da API. Configure ou troque a chave na aba Agente IA → Motor da IA.</p>
+                  <p className="text-xs opacity-90">Problema na chave/token da API. Abra a configuração sem perder o que você está editando.</p>
                   <button
                     type="button"
                     onClick={openApiKeySettings}
-                    className="mt-1 w-fit rounded-md bg-white px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-white/90"
+                    className="mt-1 w-fit rounded-md bg-background px-3 py-1.5 text-xs font-bold text-destructive hover:bg-background/90"
                   >
                     Configurar token da API
                   </button>

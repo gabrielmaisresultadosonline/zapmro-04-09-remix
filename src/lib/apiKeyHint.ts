@@ -1,4 +1,4 @@
-/** Detecta mensagens de erro ligadas à chave/token da API (OpenAI) e leva o usuário à tela de configuração. */
+/** Detecta erros de chave/token da OpenAI e abre a configuração sobre a tela atual do CRM. */
 export const OPEN_API_KEY_SETTINGS_EVENT = 'crm:open-api-key-settings';
 const FLAG = 'crm_open_api_key_settings';
 

@@ -189,6 +189,10 @@ if [ -s "$PERIODO_LOG" ]; then
   grep -E 'crm-central-admin|admincentral|export-secrets|exportar-(tabela|storage)-vps|acessor-admin' "$PERIODO_LOG" \
     | awk '{ if (!($1 in a)) { a[$1] = $4; o[++n] = $1 } u[$1] = $4 } END { for (i = 1; i <= n; i++) printf "  %-40s %s  até  %s\n", o[i], a[o[i]], u[o[i]] }' | head -20
   echo
+  echo "  Quais partes do painel foram chamadas (export-secrets / exportar-* = cópia de chaves e dados):"
+  grep -oE '(crm-central-admin-login|crm-central-admin|export-secrets|exportar-tabela-vps|exportar-storage-vps|acessor-admin|renda-extra-materiais)' "$PERIODO_LOG" \
+    | sort | uniq -c | sort -rn | awk '{printf "  %7d chamadas  —  %s\n", $1, $2}'
+  echo
   echo "  Navegador/programa usado (ajuda a identificar o aparelho):"
   grep -E 'crm-central-admin|admincentral' "$PERIODO_LOG" \
     | awk -F'"' '{print $1 "|" $6}' | awk '{print $1 " " substr($0, index($0, "|") + 1)}' \
@@ -201,7 +205,13 @@ else
   echo "  Arquivos existentes:"; ls -la /var/log/nginx/ 2>/dev/null | sed 's/^/    /'
 fi
 
-titulo "9) Entradas no servidor por SSH (acesso direto à VPS)"
+titulo "9) O que o painel registrou no período (ações do Admin Central)"
+docker logs zapmro-functions --since "$(date -u -d "@$INI_EPOCH" +%FT%TZ)" --until "$(date -u -d "@$FIM_EPOCH" +%FT%TZ)" 2>&1 \
+  | grep -E '\[ADMIN\]|impersonate|export|dump|disconnect_whatsapp|delete_user|set_password' \
+  | grep -viE 'token|secret|password=|apikey' | cut -c1-220 | tail -60 | sed 's/^/  /'
+echo "  (se vier vazio, o registro desse horário já foi substituído ou nada foi anotado)"
+
+titulo "10) Entradas no servidor por SSH (acesso direto à VPS)"
 last -F -i 2>/dev/null | head -25 | sed 's/^/  /' || true
 echo
 echo "  Tentativas aceitas no período:"

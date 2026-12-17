@@ -1,5 +1,9 @@
 # Roadmap
 
+- [x] Criar no AdminCentral uma ação confirmada para exigir nova senha em todos os cadastros existentes e encerrar sessões antigas.
+- [x] Bloquear o CRM com troca validada no servidor, preservando contas, conexões, conversas e workers internos.
+- [ ] Aplicar a migração 155 e validar a ação com usuários reais na VPS: depende da atualização externa e das senhas dos usuários.
+
 - [x] Desativar o teste grátis por padrão, com interruptor persistente no AdminCentral e regra única no site, cadastro, CRM e servidor.
 - [x] Permitir cadastro e conexão sem plano; exigir compra ou liberação do suporte para usar um WhatsApp conectado enquanto o teste estiver desativado.
 - [x] Validar as regras com testes, conferir as telas públicas e registrar a migração 154 para a VPS.

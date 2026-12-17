@@ -5,6 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import AccessGate from "./components/crm/AccessGate";
+import ForcedPasswordChangeOverlay from "./components/crm/ForcedPasswordChangeOverlay";
 import Sales from "./pages/Sales";
 
 /**
@@ -77,6 +78,7 @@ const App = () => (
             <Route path="*" element={<Sales />} />
           </Routes>
         </Suspense>
+        <ForcedPasswordChangeOverlay />
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>

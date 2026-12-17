@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { commercialUsageBlock, isTrialOnlyUser, startFreeTrialIfEnabled } from '../_shared/plan-access.ts';
+import { isPasswordChangeRequired, PASSWORD_CHANGE_REQUIRED_CODE, PASSWORD_CHANGE_REQUIRED_MESSAGE } from '../_shared/password-reset.ts';
 import { canExportGoogleContact, googleExportName } from '../_shared/google-contact-policy.ts';
 import { expandSettingsPerNumber, mergeNumberSettings, loadNumberSettings } from '../_shared/number-settings.ts'
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.42.0"
@@ -6909,6 +6910,16 @@ async function fetchAndStoreIncomingMedia(
 
       if (action && !userId && !trustedInternalRequest) {
         return jsonResponse({ success: false, error: 'Unauthorized' }, 401);
+      }
+
+      // Somente ações iniciadas pelo usuário autenticado são bloqueadas. Webhooks
+      // e workers internos continuam preservados e não dependem do navegador.
+      if (action && verifiedUserId && await isPasswordChangeRequired(supabase, verifiedUserId)) {
+        return jsonResponse({
+          success: false,
+          code: PASSWORD_CHANGE_REQUIRED_CODE,
+          error: PASSWORD_CHANGE_REQUIRED_MESSAGE,
+        }, 403);
       }
 
       if (SALES_CONVERSION_ACTIONS.includes(action)) {

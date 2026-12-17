@@ -648,6 +648,7 @@ export default function AdminCentral() {
   const [search, setSearch] = useState("");
   const [usersListOpen, setUsersListOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  const [forcingPasswordReset, setForcingPasswordReset] = useState(false);
 
   const [selected, setSelected] = useState<AdminUser | null>(null);
   const [insights, setInsights] = useState<Insights | null>(null);
@@ -740,6 +741,36 @@ export default function AdminCentral() {
       toast.error(adminErrorMessage(err, "Falha no login"));
     } finally {
       setLoggingIn(false);
+    }
+  }
+
+  async function handleForceAllPasswordChanges() {
+    if (forcingPasswordReset || !creds) return;
+    if (!confirm(`Exigir troca de senha em TODOS os ${users.length} cadastros?\n\nAs sessões antigas serão encerradas. Cada usuário precisará criar uma senha nova para voltar a usar o CRM. Conexões, contatos e conversas serão preservados.`)) return;
+    setForcingPasswordReset(true);
+    try {
+      const data = await adminCall<{
+        requiredCount?: number;
+        sessionsRevoked?: number;
+        sessionsFailed?: number;
+        sessionWarning?: string;
+      }>("force_all_password_changes", creds, {}, { timeoutMs: ADMIN_TIMEOUTS.export });
+      if (data.sessionWarning) {
+        toast.warning(data.sessionWarning);
+      } else {
+        toast.success(`Troca obrigatória ativada para ${data.requiredCount ?? users.length} cadastros. ${data.sessionsRevoked ?? 0} sessões antigas foram encerradas.`);
+      }
+      if ((data.sessionsFailed ?? 0) > 0) {
+        toast.warning(`${data.sessionsFailed} encerramentos de sessão não foram confirmados; a troca de senha continua obrigatória.`);
+      }
+    } catch (err) {
+      if (isUnconfirmed(err)) {
+        toast.error("A operação não foi confirmada. Aguarde e verifique antes de clicar novamente.");
+      } else {
+        reportError(err, "Erro ao exigir troca de senha");
+      }
+    } finally {
+      setForcingPasswordReset(false);
     }
   }
 
@@ -1138,7 +1169,11 @@ export default function AdminCentral() {
               {users.length} cadastros · {connectedCount} conectados
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 flex-wrap">
+            <Button variant="destructive" size="sm" onClick={handleForceAllPasswordChanges} disabled={forcingPasswordReset || loading || users.length === 0}>
+              {forcingPasswordReset ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <KeyRound className="h-4 w-4 mr-2" />}
+              {forcingPasswordReset ? "Ativando troca…" : "Forçar troca de senha"}
+            </Button>
             <Button variant="outline" size="sm" onClick={() => loadUsers()} disabled={loading} className="bg-white border-[#E8F5F1] text-[#075E54] hover:bg-[#F0FDF4]">
               <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
               Recarregar

@@ -61,6 +61,7 @@ const CRMLogin = () => {
    const [termsAccepted, setTermsAccepted] = useState(false);
    const freeTrialEnabled = useFreeTrialEnabled();
    const location = useLocation();
+   const passwordChanged = new URLSearchParams(location.search).get('passwordChanged') === '1';
    useEffect(() => { void trackZapmro('PageView'); }, []);
    useEffect(() => {
      const params = new URLSearchParams(location.search);
@@ -282,6 +283,11 @@ const CRMLogin = () => {
          </div>
 
          <form id="crm-auth-form" onSubmit={handleSubmit} className="space-y-5">
+           {passwordChanged && (
+             <div role="status" className="p-4 rounded-xl bg-green-50 border border-green-200 text-green-700 text-sm font-medium">
+               Senha alterada com sucesso. Entre usando a nova senha.
+             </div>
+           )}
            {error && (
              <div className="p-4 rounded-xl bg-red-50 border border-red-100 flex items-center gap-2 text-red-600 text-sm font-medium">
                <AlertCircle className="w-4 h-4 shrink-0" />

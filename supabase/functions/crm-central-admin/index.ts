@@ -1,6 +1,7 @@
 import { isOnboardingVideoSlot, onboardingVideoKey } from "../_shared/onboarding-videos.ts";
 import { clearCommercialAccessCache, isFreeTrialEnabled } from "../_shared/plan-access.ts";
 import { ADMIN_NOT_CONFIGURED_MESSAGE, isAdminCentralConfigured, verifyAdminCentral, verifyAdminCentralPassword } from "../_shared/admin-central-auth.ts";
+import { revokeManyUserSessions } from "../_shared/password-reset.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import {
@@ -98,6 +99,41 @@ serve(async (req) => {
 
     if (action === "login") {
       return json({ success: true });
+    }
+
+    if (action === "force_all_password_changes") {
+      const { data: markedCount, error: markError } = await supabase.rpc("crm_admin_force_password_change_all");
+      if (markError) {
+        console.error("[PASSWORD-RESET] Falha ao marcar contas:", markError.message);
+        return json({ success: false, error: "Não foi possível exigir a troca de senha. Nenhuma confirmação foi dada." }, 500);
+      }
+
+      const allUsers: any[] = [];
+      try {
+        for (let page = 1; page <= 100; page++) {
+          const { data, error } = await supabase.auth.admin.listUsers({ page, perPage: 1000 });
+          if (error) throw error;
+          allUsers.push(...(data.users || []));
+          if (!data.users || data.users.length < 1000) break;
+        }
+      } catch (listError) {
+        console.error("[PASSWORD-RESET] Contas marcadas; lista para logout falhou:", (listError as Error)?.message);
+        return json({
+          success: true,
+          requiredCount: Number(markedCount || 0),
+          sessionsRevoked: 0,
+          sessionsFailed: 0,
+          sessionWarning: "A troca já é obrigatória, mas o encerramento das sessões antigas não foi confirmado.",
+        });
+      }
+
+      const sessions = await revokeManyUserSessions(allUsers.map((user) => user.id));
+      return json({
+        success: true,
+        requiredCount: Number(markedCount || 0),
+        sessionsRevoked: sessions.revoked,
+        sessionsFailed: sessions.failed,
+      });
     }
 
     if (action === "commercial_access_get") {

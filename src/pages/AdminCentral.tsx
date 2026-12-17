@@ -4,6 +4,7 @@ import {
   ADMIN_TIMEOUTS,
   adminCall,
   adminErrorMessage,
+  adminLogin,
   adminRead,
   isUnconfirmed,
   newRequestId,
@@ -115,7 +116,7 @@ async function invokeAdminLogin(email: string, password: string): Promise<AdminL
     return { success: false, error: "Informe e-mail e senha" };
   }
   try {
-    await adminRead("login", { email: normalizedEmail, password }, {}, { fn: "crm-central-admin-login" });
+    await adminLogin(normalizedEmail, password);
     return { success: true };
   } catch (err) {
     return { success: false, error: adminErrorMessage(err, "Credenciais inválidas") };
@@ -725,7 +726,8 @@ export default function AdminCentral() {
     e.preventDefault();
     if (loggingIn) return;
     const email = loginEmail.trim().toLowerCase();
-    const password = loginPwd.trim();
+    // A senha é um valor exato: espaços no início/fim também fazem parte dela.
+    const password = loginPwd;
     if (!email || !password) {
       toast.error("Informe e-mail e senha");
       return;

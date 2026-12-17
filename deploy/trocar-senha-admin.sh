@@ -44,7 +44,24 @@ sed -i -E '/^(ADMIN_CENTRAL_PASSWORD|ACESSOR_ADMIN_PASSWORD|ACESSOR_ADMIN_EMAIL)
 ok "senha gravada (só o hash) em deploy/postgres-stack/secrets.env"
 
 ( cd "$STACK" && docker compose up -d --force-recreate functions >/dev/null )
-ok "servidor recarregado — a senha antiga parou de funcionar agora"
+
+# O container "Started" não significa que a função já terminou o boot frio.
+# Só anunciamos que a entrada está pronta quando a rota pública responde 401 a
+# um corpo vazio (resposta esperada, sem testar nem expor a senha informada).
+api_url="$(grep -E '^PUBLIC_API_URL=' "$STACK/.env" | tail -1 | cut -d= -f2- || true)"
+gateway_port="$(grep -E '^GATEWAY_PORT=' "$STACK/.env" | tail -1 | cut -d= -f2- || true)"
+api_url="${api_url:-http://127.0.0.1:${gateway_port:-8000}}"
+login_url="${api_url%/}/functions/v1/crm-central-admin-login"
+printf '  aguardando a entrada do Admin Central responder…\n'
+pronto=""
+for _ in $(seq 1 45); do
+  code="$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' \
+    -H 'Content-Type: application/json' -d '{}' "$login_url" 2>/dev/null || true)"
+  if [ "$code" = "401" ]; then pronto="1"; break; fi
+  sleep 2
+done
+[ -n "$pronto" ] || die "a senha foi gravada, mas a entrada não respondeu. Veja: cd $STACK && docker compose logs --tail=100 functions gateway"
+ok "servidor recarregado e entrada respondendo — a senha antiga parou de funcionar agora"
 echo
 echo "  Entre em /admincentral com: $email e a senha nova."
 echo "  Quem estava dentro com a senha antiga foi desconectado."

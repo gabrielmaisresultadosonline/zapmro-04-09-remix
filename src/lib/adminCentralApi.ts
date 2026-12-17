@@ -17,6 +17,8 @@ export type AdminResponse<T = Record<string, unknown>> = {
 
 /** Tempos limite por natureza da operação (ms). */
 export const ADMIN_TIMEOUTS = {
+  /** Entrada logo após recriar o runtime: o primeiro carregamento pode ser frio. */
+  login: 45000,
   /** Leituras de tela (listas, insights). */
   read: 20000,
   /** Mutações (travar, liberar plano, excluir, desconectar…). */
@@ -187,6 +189,35 @@ export async function adminCall<T = Record<string, unknown>>(
   } finally {
     window.clearTimeout(timer);
     signal?.removeEventListener("abort", onExternalAbort);
+  }
+}
+
+/**
+ * Entrada dedicada: só esta operação, que não altera dados, pode ser repetida
+ * automaticamente. Um boot frio do runtime não deve parecer senha errada.
+ */
+export async function adminLogin(email: string, password: string): Promise<void> {
+  const creds = { email: email.trim().toLowerCase(), password };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await adminCall("login", creds, {}, {
+        fn: "crm-central-admin-login",
+        timeoutMs: ADMIN_TIMEOUTS.login,
+      });
+      return;
+    } catch (error) {
+      if (attempt === 0 && isUnconfirmed(error)) {
+        await new Promise((resolve) => window.setTimeout(resolve, 1500));
+        continue;
+      }
+      if (error instanceof AdminApiError && error.kind === "timeout") {
+        throw new AdminApiError(
+          "O servidor ainda está reiniciando. Aguarde alguns segundos e tente entrar novamente.",
+          "timeout",
+        );
+      }
+      throw error;
+    }
   }
 }
 

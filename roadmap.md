@@ -164,3 +164,8 @@
 - [x] Autenticador por cadastro com liberação só na memória da página; trava no servidor para enviar, templates, fluxo manual, disparos, agendamentos e integrações.
 - [x] Áreas Templates, Disparo e Agendamentos pedem o código; botão "Redefinir autenticador" no Admin Central.
 - [ ] Conferir na VPS com um cadastro e um celular reais: depende de atualizar o servidor.
+
+- [x] Topo do CRM com nome do usuário, dias até o vencimento e indicador verde/vermelho do autenticador; Configurações e chave da OpenAI só aparecem depois do código.
+- [x] Pagamento do plano em janela dentro do CRM (aviso de acesso travado, tarjas e vencimento do topo), com conferência em tempo real que já libera o plano.
+- [ ] Conferir um pagamento real e o topo do CRM na VPS: depende de atualizar o servidor e de uma conta de cliente.
+- [ ] Impedir no servidor que as chaves cheguem ao navegador antes do código do autenticador: aguardando decisão do dono (mudança grande).

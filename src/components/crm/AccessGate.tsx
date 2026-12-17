@@ -3,7 +3,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { Loader2, Lock, Sparkles, Check, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import AccessLockOverlay from "@/components/crm/AccessLockOverlay";
-import { PlanModeContext } from "@/lib/planAccess";
+import { PlanAccessInfoContext, PlanModeContext, type RenewPlanKey } from "@/lib/planAccess";
+import PlanPaymentLightbox, { RENEW_PLANS } from "@/components/crm/PlanPaymentLightbox";
 import OnlinePresence from "@/components/crm/OnlinePresence";
 import {
   COMMERCIAL_ACCESS_RECHECK_EVENT,
@@ -58,6 +59,12 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
     } catch {}
     return { kind: "loading" };
   });
+
+  const [payment, setPayment] = useState<{ open: boolean; plan?: RenewPlanKey }>({ open: false });
+  const openPlans = (plan?: RenewPlanKey) => setPayment({ open: true, plan });
+  const paymentLightbox = (
+    <PlanPaymentLightbox open={payment.open} plan={payment.plan} onClose={() => setPayment({ open: false })} />
+  );
 
   useEffect(() => {
     try {
@@ -169,11 +176,7 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
   }
 
   if (status.kind === "blocked") {
-    const plans = [
-      { name: "Mensal", price: "R$ 97", per: "/mês", href: "/vendas#precos", highlight: false },
-      { name: "6 Meses", price: "R$ 447", per: "/6 meses", href: "/vendas#precos", highlight: true, badge: "Mais popular" },
-      { name: "Anual", price: "R$ 597", per: "/ano", href: "/vendas#precos", highlight: false },
-    ];
+    const plans = RENEW_PLANS.map((p) => ({ ...p, highlight: Boolean(p.badge) }));
     return (
       <div className="relative min-h-screen">
         <div aria-hidden className="pointer-events-none select-none" style={{ filter: "blur(10px) brightness(0.35)" }}>
@@ -200,9 +203,11 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
             <div className="p-6 space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 {plans.map((p) => (
-                  <a
-                    key={p.name}
-                    href={p.href}
+                  <button
+                    type="button"
+                    key={p.key}
+                    onClick={() => openPlans(p.key)}
+                    aria-label={`Pagar plano ${p.name}`}
                     className={`relative rounded-2xl border-2 p-4 text-center transition hover:scale-[1.02] ${p.highlight ? "border-green-500 bg-green-50 shadow-lg" : "border-slate-200 bg-white hover:border-green-400"}`}
                   >
                     {p.badge && (
@@ -216,11 +221,12 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
                     <div className="mt-2 text-[11px] text-slate-600 flex items-center justify-center gap-1">
                       <Check className="w-3 h-3 text-green-600" /> API oficial WhatsApp
                     </div>
-                  </a>
+                    <div className="mt-2 rounded-md bg-green-600 py-1.5 text-xs font-bold text-white">Pagar {p.name}</div>
+                  </button>
                 ))}
               </div>
 
-              <Button onClick={() => (window.location.href = "/vendas#precos")} size="lg" className="w-full bg-green-600 hover:bg-green-700 text-white font-bold text-base">
+              <Button onClick={() => openPlans()} size="lg" className="w-full bg-green-600 hover:bg-green-700 text-white font-bold text-base">
                 <Sparkles className="w-5 h-5 mr-2" /> Compre um plano
               </Button>
 
@@ -246,6 +252,7 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
             </div>
           </div>
         </div>
+        {paymentLightbox}
       </div>
     );
   }
@@ -261,15 +268,18 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
             ? <>Teste grátis: {status.daysLeft} dia{status.daysLeft === 1 ? "" : "s"} restante{status.daysLeft === 1 ? "" : "s"}</>
             : <>Teste grátis: os 2 dias começam quando você conectar o WhatsApp</>}
           {" "}— Disparo em massa, criação de templates e Agente I.A. só nos planos pagos.{" "}
-          <a href="/vendas#precos" className="underline">Compre um plano para liberar</a>
+          <button type="button" onClick={() => openPlans()} className="underline">Compre um plano para liberar</button>
         </div>
       )}
       {status.mode === "paid" && status.daysLeft !== undefined && status.daysLeft <= 3 && (
         <div className="fixed top-0 inset-x-0 z-50 bg-orange-500 text-white text-center text-sm font-semibold py-2 px-4 shadow">
-          ⚠️ Seu plano vence em {status.daysLeft} dia{status.daysLeft === 1 ? "" : "s"} — <a href="/vendas#precos" className="underline">renove agora</a> para não travar o CRM.
+          ⚠️ Seu plano vence em {status.daysLeft} dia{status.daysLeft === 1 ? "" : "s"} — <button type="button" onClick={() => openPlans()} className="underline">renove agora</button> para não travar o CRM.
         </div>
       )}
-      <div className={showTopBanner ? "pt-9" : ""}>{children}</div>
+      <PlanAccessInfoContext.Provider value={{ daysLeft: status.daysLeft, openPlans }}>
+        <div className={showTopBanner ? "pt-9" : ""}>{children}</div>
+      </PlanAccessInfoContext.Provider>
+      {paymentLightbox}
     </PlanModeContext.Provider>
   );
 }

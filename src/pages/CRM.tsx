@@ -3,6 +3,7 @@ import { requestCommercialAccessRecheck } from "@/lib/commercialAccess";
 import PaidFeatureLock from "@/components/crm/PaidFeatureLock";
 import { ApiKeySettingsDialog } from "@/components/crm/ApiKeySettingsDialog";
 import { CrmTwoFactorDialog, TwoFactorLockedPanel } from "@/components/crm/CrmTwoFactor";
+import AccountStatusChip from "@/components/crm/AccountStatusChip";
 import { useCrmTwoFactorUnlocked } from "@/lib/crmTwoFactor";
 import { requestCrmTwoFactor } from "@/lib/crmTwoFactorSession";
 import { UnsupportedMessageDiagnostic } from "@/components/crm/UnsupportedMessageDiagnostic";
@@ -6495,6 +6496,7 @@ const CRM = () => {
                  )}
                </h1>
             </div>
+            <AccountStatusChip userName={currentUserName} />
             {(activeTab === 'contacts' || activeTab === 'dashboard') && (
               <div className="flex items-center gap-1.5 md:gap-3">
                 {multiNumberEnabled && (
@@ -9176,8 +9178,9 @@ const CRM = () => {
                               <Input 
                                 id="openai-api-key-input"
                                 type="password"
-                                placeholder="sk-..."
-                                value={metaSettings.openai_api_key}
+                                disabled={!twoFactorUnlocked}
+                                placeholder={twoFactorUnlocked ? "sk-..." : "Ative o Google Authenticator para ver ou trocar a chave"}
+                                value={twoFactorUnlocked ? metaSettings.openai_api_key : ''}
                                 onChange={(e) => updateOpenAiKeyDraft(e.target.value)}
                                 onBlur={(e) => {
                                   const value = e.target.value.trim();
@@ -10607,7 +10610,8 @@ const CRM = () => {
               </ScrollArea>
             )}
 
-            {activeTab === 'settings' && (
+            {activeTab === 'settings' && !twoFactorUnlocked && <TwoFactorLockedPanel area="Configurações e chaves" />}
+            {activeTab === 'settings' && twoFactorUnlocked && (
               <ScrollArea className="flex-1 p-3 sm:p-4 md:p-8 bg-muted/5">
                 <div className="max-w-4xl mx-auto space-y-4 md:space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-20">
                   <div>

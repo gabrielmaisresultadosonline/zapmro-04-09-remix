@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import { verifyInfinitePayWebhook } from "../_shared/webhook-security.ts";
 import { sendRendaExtEmail } from "../_shared/rendaext-emails.ts";
 import { sendCrmSalesApprovedEmail } from "../_shared/zapmro-sales-email.ts";
+import { approveCrmSalesOrder } from "../_shared/crm-sales-approval.ts";
 
 
 const corsHeaders = {
@@ -305,7 +306,7 @@ serve(async (req) => {
       if (order_nsu) {
         const r = await supabase
           .from("crm_sales_orders").select("*")
-          .eq("nsu_order", order_nsu).eq("status", "pending").maybeSingle();
+          .eq("nsu_order", order_nsu).in("status", ["pending", "expired"]).maybeSingle();
         crmOrder = r.data;
       }
       if (!crmOrder && email) {
@@ -316,24 +317,15 @@ serve(async (req) => {
         crmOrder = r.data;
       }
       if (crmOrder) {
-        await supabase.from("crm_sales_orders").update({
-          status: "approved",
-          paid_at: new Date().toISOString(),
+        // Só libera se este aviso foi quem aprovou: a tela de pagamento pode ter confirmado antes.
+        const approvedNow = await approveCrmSalesOrder(supabase, crmOrder.id, {
           transaction_nsu: transaction_nsu ?? null,
           invoice_slug: invoice_slug ?? null,
           raw_webhook: body,
-        }).eq("id", crmOrder.id);
-        // Grant CRM access on the profile
-        try {
-          const planDays: Record<string, number> = { mensal: 30, trimestral: 90, semestral: 180, anual: 365 };
-          const days = planDays[crmOrder.plan] ?? 30;
-          await supabase.rpc("grant_crm_access", {
-            p_email: crmOrder.email,
-            p_plan: crmOrder.plan,
-            p_days: days,
-          });
-        } catch (e) {
-          log("CRMSALES grant_crm_access error", { error: String(e) });
+        });
+        if (!approvedNow) {
+          log("CRMSALES já confirmado por outro caminho", { id: crmOrder.id });
+          return new Response(JSON.stringify({ success: true, message: "CRMSALES already confirmed" }), { status: 200, headers: corsHeaders });
         }
         await sendMetaPurchaseEvent(
           crmOrder.email,

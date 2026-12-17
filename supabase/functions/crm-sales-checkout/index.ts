@@ -4,7 +4,7 @@ import { sendCrmSalesRegisteredEmail } from "../_shared/zapmro-sales-email.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-crm-2fa",
 };
 
 const INFINITEPAY_HANDLE = "paguemro";
@@ -37,34 +37,51 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   try {
     const body = await req.json();
-    const { fullName, email, whatsapp, password, plan } = body || {};
-
-    if (!fullName || !email || !whatsapp || !password || !plan) {
-      return json({ error: "Campos obrigatórios faltando" }, 400);
-    }
-    if ([fullName, email, whatsapp, password, plan].some((v) => typeof v !== "string")) {
-      return json({ error: "Campos inválidos" }, 400);
-    }
-    if (fullName.length > 120 || email.length > 254 || whatsapp.length > 30 || password.length > 128) {
-      return json({ error: "Campos longos demais" }, 400);
-    }
-    if (!/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(email.trim())) return json({ error: "Email inválido" }, 400);
-    if (String(whatsapp).replace(/\D/g, "").length < 10) return json({ error: "WhatsApp inválido" }, 400);
-    if (String(password).length < 6) return json({ error: "Senha mínima de 6 caracteres" }, 400);
-
-    const selected = PLANS[plan];
-    if (!selected) return json({ error: "Plano inválido" }, 400);
-
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL") ?? "",
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
     );
 
+    // Renovação de quem já tem cadastro: os dados vêm da sessão, nunca do formulário,
+    // para ninguém gerar pagamento em nome de outro cadastro.
+    const renewing = body?.renew === true;
+    let { fullName, email, whatsapp, password } = body || {};
+    const plan = body?.plan;
+    if (renewing) {
+      const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+      const { data: auth } = token ? await supabase.auth.getUser(token) : { data: { user: null } };
+      const user = auth?.user;
+      if (!user?.email) return json({ error: "Entre na sua conta para pagar o plano." }, 401);
+      const { data: profile } = await supabase
+        .from("crm_profiles").select("full_name, whatsapp_number").eq("user_id", user.id).maybeSingle();
+      email = user.email;
+      fullName = String(profile?.full_name || user.user_metadata?.full_name || user.email).slice(0, 120);
+      whatsapp = String(profile?.whatsapp_number || user.user_metadata?.whatsapp || "").slice(0, 30);
+      password = "";
+      if (typeof plan !== "string" || !["mensal", "semestral", "anual"].includes(plan)) return json({ error: "Plano inválido" }, 400);
+    } else {
+      if (!fullName || !email || !whatsapp || !password || !plan) {
+        return json({ error: "Campos obrigatórios faltando" }, 400);
+      }
+      if ([fullName, email, whatsapp, password, plan].some((v) => typeof v !== "string")) {
+        return json({ error: "Campos inválidos" }, 400);
+      }
+      if (fullName.length > 120 || email.length > 254 || whatsapp.length > 30 || password.length > 128) {
+        return json({ error: "Campos longos demais" }, 400);
+      }
+      if (!/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(email.trim())) return json({ error: "Email inválido" }, 400);
+      if (String(whatsapp).replace(/\D/g, "").length < 10) return json({ error: "WhatsApp inválido" }, 400);
+      if (String(password).length < 6) return json({ error: "Senha mínima de 6 caracteres" }, 400);
+    }
+
+    const selected = PLANS[plan];
+    if (!selected) return json({ error: "Plano inválido" }, 400);
+
     const cleanEmail = String(email).toLowerCase().trim();
     const cleanWhats = String(whatsapp).replace(/\D/g, "");
     const orderNsu = nsu();
     const priceInCents = Math.round(selected.amount * 100);
-    const passwordHash = await sha256(String(password));
+    const passwordHash = renewing ? "" : await sha256(String(password));
 
     const supaUrl = Deno.env.get("SUPABASE_URL") ?? "";
     const webhookUrl = `${supaUrl}/functions/v1/infinitepay-webhook`;
@@ -83,7 +100,7 @@ serve(async (req) => {
       order_nsu: orderNsu,
       redirect_url: redirectUrl,
       webhook_url: webhookUrl,
-      customer: { name: fullName, email: cleanEmail, phone_number: cleanWhats },
+      customer: { name: fullName, email: cleanEmail, ...(cleanWhats ? { phone_number: cleanWhats } : {}) },
     };
 
     let paymentLink = "";
@@ -137,7 +154,7 @@ serve(async (req) => {
 
     // Envia email de confirmação de cadastro com credenciais e link de pagamento
     // (não bloqueia a resposta caso falhe)
-    try {
+    if (!renewing) try {
       await sendCrmSalesRegisteredEmail({
         to: cleanEmail,
         fullName,

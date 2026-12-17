@@ -1,9 +1,11 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
+import { approveCrmSalesOrder } from "../_shared/crm-sales-approval.ts";
+import { sendCrmSalesApprovedEmail } from "../_shared/zapmro-sales-email.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-crm-2fa",
 };
 
 const INFINITEPAY_HANDLE = "paguemro";
@@ -47,13 +49,28 @@ serve(async (req) => {
       });
       const d = await r.json().catch(() => ({}));
       if (d?.paid === true || d?.success === true && d?.paid) {
-        await supabase.from("crm_sales_orders").update({
-          status: "approved",
-          paid_at: new Date().toISOString(),
+        // Libera o plano aqui mesmo: a tela não depende do aviso da InfinitePay chegar.
+        const approved = await approveCrmSalesOrder(supabase, order.id, {
           transaction_nsu: d.transaction_nsu ?? null,
           invoice_slug: d.slug ?? null,
           raw_webhook: d,
-        }).eq("id", order.id);
+        });
+        if (approved) {
+          try {
+            await sendCrmSalesApprovedEmail({
+              to: approved.email,
+              fullName: approved.full_name,
+              planLabel: approved.plan_label || approved.plan,
+              amount: Number(approved.amount) || 0,
+            });
+          } catch (e) {
+            console.error("[crm-sales-verify] e-mail de aprovação:", e);
+          }
+        } else {
+          const { data: again } = await supabase
+            .from("crm_sales_orders").select("status").eq("id", order.id).maybeSingle();
+          if (again?.status !== "approved") return json({ status: "pending" });
+        }
         return json({ status: "approved" });
       }
     } catch (_) { /* keep pending */ }

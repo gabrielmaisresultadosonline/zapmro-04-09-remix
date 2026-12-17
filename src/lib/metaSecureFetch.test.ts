@@ -26,7 +26,7 @@ describe("prova do segredo do app nas chamadas à Meta", () => {
   });
 
   it("assina chamadas à Meta e não toca em outros endereços", async () => {
-    const base = vi.fn(async () => ok());
+    const base = vi.fn(async (..._args: unknown[]) => ok());
     const f = createSecureMetaFetch(base, () => SECRET);
     await f("https://graph.facebook.com/v25.0/123/messages", { method: "POST", headers: { Authorization: "Bearer TOK" }, body: "{}" });
     expect(proofOf(base.mock.calls[0])).toBe(await appSecretProof("TOK", SECRET));
@@ -35,7 +35,7 @@ describe("prova do segredo do app nas chamadas à Meta", () => {
   });
 
   it("sem segredo no servidor, nada muda", async () => {
-    const base = vi.fn(async () => ok());
+    const base = vi.fn(async (..._args: unknown[]) => ok());
     await createSecureMetaFetch(base, () => "")("https://graph.facebook.com/v1/x?access_token=T");
     expect(base.mock.calls[0][0]).toBe("https://graph.facebook.com/v1/x?access_token=T");
   });
@@ -70,7 +70,7 @@ describe("prova do segredo do app nas chamadas à Meta", () => {
   });
 
   it("download de mídia: tenta como antes e só usa a prova se falhar", async () => {
-    const base = vi.fn(async () => ok());
+    const base = vi.fn(async (..._args: unknown[]) => ok());
     const f = createSecureMetaFetch(base, () => SECRET);
     const url = "https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1&hash=abc";
     await f(url, { headers: { Authorization: "Bearer T" } });

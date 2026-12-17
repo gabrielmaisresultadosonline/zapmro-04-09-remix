@@ -1,5 +1,10 @@
 # Roadmap
 
+- [x] Criar leitura protegida das listas de disparo, agendamentos, respostas I.A. e esperas automáticas de fluxo por cadastro e número.
+- [x] Exibir no AdminCentral o que está em andamento, na fila ou pausado, com atualização periódica e busca.
+- [x] Testar a consulta e a tela sem acessar dados reais: 4 testes de tela, 5 testes PostgreSQL, tipagem e abertura da aba na prévia.
+- [ ] Aplicar a migração 157 e conferir as filas reais no AdminCentral: depende da atualização externa na VPS.
+
 - [x] Criar no AdminCentral uma ação confirmada para exigir nova senha em todos os cadastros existentes e encerrar sessões antigas.
 - [x] Bloquear o CRM com troca validada no servidor, preservando contas, conexões, conversas e workers internos.
 - [x] Trocar a senha somente pelo link enviado ao e-mail do cadastro, invalidando a senha antiga e permitindo pedir novo link na tela de entrada.

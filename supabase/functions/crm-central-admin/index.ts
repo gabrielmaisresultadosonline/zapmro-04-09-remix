@@ -102,6 +102,44 @@ serve(async (req) => {
       return json({ success: true });
     }
 
+    if (action === "list_dispatch_activity") {
+      // A consulta SQL agrega as filas sem expor conteúdo, destinatários ou
+      // credenciais. Esta função apenas acrescenta o e-mail do cadastro.
+      const { data: activity, error: activityError } = await supabase.rpc("crm_admin_dispatch_activity");
+      if (activityError) {
+        console.error("[ADMIN] list_dispatch_activity:", activityError.message);
+        return json({ success: false, error: "Não foi possível ler as filas de envio. Atualize o servidor para instalar a consulta e tente novamente." }, 500);
+      }
+      const result = (activity || {}) as Record<string, any>;
+      const sections = ["broadcasts", "scheduled_messages", "ai_replies", "flow_waits"];
+      const userIds = new Set<string>();
+      for (const section of sections) {
+        for (const row of (Array.isArray(result[section]) ? result[section] : []) as any[]) {
+          if (row.user_id) userIds.add(String(row.user_id));
+        }
+      }
+      const emailByUser = new Map<string, string>();
+      if (userIds.size > 0) {
+        for (let page = 1; page <= 20; page++) {
+          const { data: authPage, error: authError } = await supabase.auth.admin.listUsers({ page, perPage: 1000 });
+          if (authError) throw authError;
+          for (const user of authPage.users || []) {
+            if (userIds.has(user.id) && user.email) emailByUser.set(user.id, user.email);
+          }
+          if (!authPage.users || authPage.users.length < 1000) break;
+        }
+      }
+      const withEmail = (row: any) => ({ ...row, email: emailByUser.get(String(row.user_id)) || null });
+      return json({
+        success: true,
+        generated_at: result.generated_at || new Date().toISOString(),
+        broadcasts: (Array.isArray(result.broadcasts) ? result.broadcasts : []).map(withEmail),
+        scheduled_messages: (Array.isArray(result.scheduled_messages) ? result.scheduled_messages : []).map(withEmail),
+        ai_replies: (Array.isArray(result.ai_replies) ? result.ai_replies : []).map(withEmail),
+        flow_waits: (Array.isArray(result.flow_waits) ? result.flow_waits : []).map(withEmail),
+      });
+    }
+
     if (action === "send_password_reset_emails") {
       // Lotes pequenos comandados pelo painel: o SMTP nunca recebe tudo de uma vez
       // e um painel fechado no meio não perde nada (o cliente ainda pede o link).

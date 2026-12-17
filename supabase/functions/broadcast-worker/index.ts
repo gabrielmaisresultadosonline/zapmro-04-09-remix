@@ -1,6 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { isTrialOnlyUser, PAID_ONLY_MESSAGE } from '../_shared/plan-access.ts'
-import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
+import { corsHeaders } from "../_shared/cors.ts";
 import { z } from 'npm:zod@3.25.76'
 import {
   buildServerTemplateComponents,

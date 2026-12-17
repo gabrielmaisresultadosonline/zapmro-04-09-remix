@@ -115,8 +115,8 @@ WHERE b.status IN ('pending', 'running', 'paused')
 ORDER BY b.created_at DESC LIMIT 40;"
 run_sql "
 SELECT count(*) AS mensagens_agendadas_pendentes,
-       count(*) FILTER (WHERE created_at BETWEEN (:'ini')::timestamp AT TIME ZONE :'tz'
-                                             AND (:'fim')::timestamp AT TIME ZONE :'tz') AS criadas_no_periodo
+       count(*) FILTER (WHERE created_at BETWEEN ((:'ini')::timestamp AT TIME ZONE :'tz')
+                                             AND ((:'fim')::timestamp AT TIME ZONE :'tz')) AS criadas_no_periodo
 FROM public.crm_scheduled_messages WHERE status = 'pending';"
 
 titulo "6) Alterações feitas no período (números, cadastros e senhas)"
@@ -183,20 +183,20 @@ fi
 titulo "8) Quem chamou o Admin Central no período (endereço IP e quantidade)"
 if [ -s "$PERIODO_LOG" ]; then
   [ "${IP_INTERNO:-0}" = 1 ] && echo "  ATENÇÃO: o registro externo desse horário não existe mais; os IPs abaixo (172.x) são internos e não identificam ninguém."
-  grep -E 'crm-central-admin|admincentral|export-secrets|exportar-(tabela|storage)-vps|acessor-admin' "$PERIODO_LOG" \
+  grep -aE 'crm-central-admin|admincentral|export-secrets|exportar-(tabela|storage)-vps|acessor-admin' "$PERIODO_LOG" \
     | awk '{print $1}' | sort | uniq -c | sort -rn | head -20 \
     | awk '{printf "  %7d chamadas  —  IP %s\n", $1, $2}'
   echo
   echo "  Primeira e última chamada de cada IP ao Admin Central:"
-  grep -E 'crm-central-admin|admincentral|export-secrets|exportar-(tabela|storage)-vps|acessor-admin' "$PERIODO_LOG" \
+  grep -aE 'crm-central-admin|admincentral|export-secrets|exportar-(tabela|storage)-vps|acessor-admin' "$PERIODO_LOG" \
     | awk '{ if (!($1 in a)) { a[$1] = $4; o[++n] = $1 } u[$1] = $4 } END { for (i = 1; i <= n; i++) printf "  %-40s %s  até  %s\n", o[i], a[o[i]], u[o[i]] }' | head -20
   echo
   echo "  Quais partes do painel foram chamadas (export-secrets / exportar-* = cópia de chaves e dados):"
-  grep -oE '(crm-central-admin-login|crm-central-admin|export-secrets|exportar-tabela-vps|exportar-storage-vps|acessor-admin|renda-extra-materiais)' "$PERIODO_LOG" \
+  grep -aoE '(crm-central-admin-login|crm-central-admin|export-secrets|exportar-tabela-vps|exportar-storage-vps|acessor-admin|renda-extra-materiais)' "$PERIODO_LOG" \
     | sort | uniq -c | sort -rn | awk '{printf "  %7d chamadas  —  %s\n", $1, $2}'
   echo
   echo "  Navegador/programa usado (ajuda a identificar o aparelho):"
-  grep -E 'crm-central-admin|admincentral' "$PERIODO_LOG" \
+  grep -aE 'crm-central-admin|admincentral' "$PERIODO_LOG" \
     | awk -F'"' '{print $1 "|" $6}' | awk '{print $1 " " substr($0, index($0, "|") + 1)}' \
     | sort | uniq -c | sort -rn | head -10 | sed 's/^/  /'
   echo

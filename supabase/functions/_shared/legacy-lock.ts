@@ -6,12 +6,12 @@
  * enviar e-mails/WhatsApp, marcar pedidos como pagos). O site atual não chama
  * nenhuma delas, então a regra é negar por padrão: só passa
  *   1) chamada interna do próprio servidor (chave service_role), ou
- *   2) o dono, com o e-mail e a senha do Admin Central nos cabeçalhos
+ *   2) o dono, com o e-mail e a SESSÃO do Admin Central (senha + autenticador) nos cabeçalhos
  *      x-admin-central-email / x-admin-central-password.
  * Para reativar um módulo para o público, ele precisa ganhar autenticação
  * própria; nunca remova esta tranca sem isso.
  */
-import { adminCentralSecret, checkAdminCredentials, type AdminCentralSecret } from "./admin-central-auth.ts";
+import { adminCentralSecret, checkAdminSession, type AdminCentralSecret } from "./admin-central-auth.ts";
 
 const JSON_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -46,9 +46,10 @@ export async function isOperatorRequest(
 ): Promise<boolean> {
   if (isServiceRoleRequest(headers, config.serviceRoleKey)) return true;
   const email = headers.get("x-admin-central-email");
-  const password = headers.get("x-admin-central-password");
-  if (!email || !password) return false;
-  return checkAdminCredentials({ email, password }, config.admin);
+  // Não é a senha: é a sessão emitida depois da senha + código do autenticador.
+  const session = headers.get("x-admin-central-password");
+  if (!email || !session) return false;
+  return checkAdminSession({ email, token: session }, config.admin, config.serviceRoleKey, Date.now());
 }
 
 function env(name: string): string {

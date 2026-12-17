@@ -157,3 +157,5 @@
 - [x] Validar a chave antes de salvar, manter a janela aberta em caso de erro e fechá-la somente após o salvamento.
 - [x] Testar preservação do conteúdo, erros de token, compilação e a interação no navegador em computador e celular.
 - [ ] Conferir o salvamento com uma chave real dentro de um template ou fluxo autenticado: depende da conta e da chave OpenAI do usuário.
+- [x] Exigir o código do Google Authenticator em toda entrada do Admin Central (e do admin do Acessor), com configuração por QR Code na primeira entrada e comando de recuperação na VPS.
+- [ ] Conferir a entrada com autenticador na VPS real: depende de atualizar o servidor e do celular do dono.

@@ -8,7 +8,17 @@
  * erro legível e nenhuma repetição automática em operações que escrevem.
  */
 
+/**
+ * `password` aqui é a SESSÃO devolvida pelo servidor depois da senha + código
+ * do Google Authenticator. A senha digitada nunca fica guardada no navegador,
+ * e o servidor recusa a senha pura em qualquer operação.
+ */
 export type AdminCreds = { email: string; password: string };
+
+export type AdminLoginStep =
+  | { step: "enroll"; secret: string; otpauthUrl: string }
+  | { step: "code" }
+  | { step: "done"; session: string };
 
 export type AdminResponse<T = Record<string, unknown>> = {
   success: boolean;
@@ -193,20 +203,34 @@ export async function adminCall<T = Record<string, unknown>>(
 }
 
 /**
- * Entrada dedicada: só esta operação, que não altera dados, pode ser repetida
- * automaticamente. Um boot frio do runtime não deve parecer senha errada.
+ * Entrada em duas etapas. Sem `code`: confere a senha e diz se falta configurar
+ * o autenticador ("enroll") ou só digitar o código ("code"). Com `code`: devolve
+ * a sessão. Só a etapa sem código é repetida automaticamente (boot frio); um
+ * código vale uma única vez, então repetir sozinho daria "código já usado".
  */
-export async function adminLogin(email: string, password: string): Promise<void> {
+export async function adminLogin(email: string, password: string, code?: string): Promise<AdminLoginStep> {
   const creds = { email: email.trim().toLowerCase(), password };
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const attempts = code ? 1 : 2;
+  for (let attempt = 0; attempt < attempts; attempt++) {
     try {
-      await adminCall("login", creds, {}, {
-        fn: "crm-central-admin-login",
-        timeoutMs: ADMIN_TIMEOUTS.login,
-      });
-      return;
+      const data = await adminCall<{ step?: string; secret?: string; otpauthUrl?: string; session?: string }>(
+        "login",
+        creds,
+        code ? { code } : {},
+        { fn: "crm-central-admin-login", timeoutMs: ADMIN_TIMEOUTS.login },
+      );
+      if (data.step === "done" && data.session) return { step: "done", session: data.session };
+      if (data.step === "enroll" && data.secret && data.otpauthUrl) {
+        return { step: "enroll", secret: data.secret, otpauthUrl: data.otpauthUrl };
+      }
+      if (data.step === "code") return { step: "code" };
+      // Servidor antigo (sem a etapa do autenticador): não deixa entrar.
+      throw new AdminApiError(
+        "O servidor ainda não tem a verificação pelo Google Authenticator. Atualize a VPS e tente de novo.",
+        "invalid",
+      );
     } catch (error) {
-      if (attempt === 0 && isUnconfirmed(error)) {
+      if (attempt + 1 < attempts && isUnconfirmed(error)) {
         await new Promise((resolve) => window.setTimeout(resolve, 1500));
         continue;
       }
@@ -219,6 +243,7 @@ export async function adminLogin(email: string, password: string): Promise<void>
       throw error;
     }
   }
+  throw new AdminApiError("Não foi possível entrar. Tente novamente.", "network");
 }
 
 /** Leitura: mesmo contrato, mas com o tempo limite de leitura. */

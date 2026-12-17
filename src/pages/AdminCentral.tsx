@@ -1,3 +1,4 @@
+import QRCode from "qrcode";
 import { useEffect, useRef, useState } from "react";
 import JSZip from "jszip";
 import {
@@ -105,30 +106,6 @@ const STORAGE_KEY = "admincentral_creds_v1";
  * garante tempo limite, cancelamento e mensagem de erro acionável. Antes cada
  * painel chamava a função sem limite próprio e o botão girava para sempre.
  */
-
-
-
-type AdminLoginResult = { success: boolean; error?: string };
-
-/**
- * Porquê: a conferência da senha acontecia no navegador, com a senha embutida
- * no código — qualquer visitante podia lê-la. Agora só o servidor confere, e a
- * chamada tem tempo limite (adminRead), então nunca fica carregando para sempre.
- */
-async function invokeAdminLogin(email: string, password: string): Promise<AdminLoginResult> {
-  const normalizedEmail = email.trim().toLowerCase();
-  if (!normalizedEmail || !password) {
-    return { success: false, error: "Informe e-mail e senha" };
-  }
-  try {
-    await adminLogin(normalizedEmail, password);
-    return { success: true };
-  } catch (err) {
-    return { success: false, error: adminErrorMessage(err, "Credenciais inválidas") };
-  }
-}
-
-
 
 
 
@@ -648,6 +625,9 @@ export default function AdminCentral() {
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPwd, setLoginPwd] = useState("");
   const [loggingIn, setLoggingIn] = useState(false);
+  /** Segunda etapa: código do Google Authenticator (com QR na primeira vez). */
+  const [twoFactor, setTwoFactor] = useState<null | { enroll: null | { secret: string; qr: string } }>(null);
+  const [loginCode, setLoginCode] = useState("");
 
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [loading, setLoading] = useState(false);
@@ -738,15 +718,31 @@ export default function AdminCentral() {
       toast.error("Informe e-mail e senha");
       return;
     }
+    const code = loginCode.replace(/\D/g, "");
+    if (twoFactor && code.length !== 6) {
+      toast.error("Digite os 6 números do Google Authenticator");
+      return;
+    }
     setLoggingIn(true);
     try {
-      const data = await invokeAdminLogin(email, password);
-      if (!data?.success) throw new Error(data?.error || "Credenciais inválidas");
-      const c = { email, password };
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(c));
-      setCreds(c);
-      toast.success("Bem-vindo ao Admin Central");
+      const result = await adminLogin(email, password, twoFactor ? code : undefined);
+      if (result.step === "done") {
+        // Guarda só a sessão; a senha digitada não fica no navegador.
+        const c = { email, password: result.session };
+        sessionStorage.setItem(STORAGE_KEY, JSON.stringify(c));
+        setLoginPwd("");
+        setLoginCode("");
+        setTwoFactor(null);
+        setCreds(c);
+        toast.success("Bem-vindo ao Admin Central");
+      } else if (result.step === "enroll") {
+        const qr = await QRCode.toDataURL(result.otpauthUrl, { margin: 1, width: 220 });
+        setTwoFactor({ enroll: { secret: result.secret, qr } });
+      } else {
+        setTwoFactor({ enroll: null });
+      }
     } catch (err) {
+      setLoginCode("");
       toast.error(adminErrorMessage(err, "Falha no login"));
     } finally {
       setLoggingIn(false);
@@ -1182,6 +1178,8 @@ export default function AdminCentral() {
             <p className="text-sm text-[#128C7E]/70">Acesso restrito ao administrador principal</p>
           </div>
           <form onSubmit={handleLogin} className="space-y-3">
+            {!twoFactor ? (
+              <>
             <div className="space-y-1.5">
               <Label className="text-[#075E54]">E-mail</Label>
               <Input
@@ -1204,9 +1202,68 @@ export default function AdminCentral() {
                 className="bg-[#F0FDF4] border-[#E8F5F1] focus-visible:ring-[#25D366]"
               />
             </div>
+              </>
+            ) : (
+              <div className="space-y-3">
+                {twoFactor.enroll ? (
+                  <div className="space-y-3 rounded-lg border border-[#E8F5F1] bg-[#F0FDF4] p-3">
+                    <p className="text-sm font-semibold text-[#075E54]">Configure o Google Authenticator</p>
+                    <ol className="list-decimal space-y-1 pl-4 text-xs text-[#128C7E]">
+                      <li>Abra o Google Authenticator no celular e toque em “+”.</li>
+                      <li>Escolha “Ler código QR” e aponte para a imagem abaixo.</li>
+                      <li>Digite aqui os 6 números que aparecerem.</li>
+                    </ol>
+                    <img
+                      src={twoFactor.enroll.qr}
+                      alt="Código QR para configurar o Google Authenticator"
+                      className="mx-auto h-[220px] w-[220px] rounded bg-white p-1"
+                    />
+                    <p className="text-xs text-[#128C7E]">
+                      Sem câmera? Escolha “Inserir chave de configuração” e digite:
+                    </p>
+                    <code className="block break-all rounded bg-white px-2 py-1 text-center text-xs font-semibold tracking-wider text-[#075E54]">
+                      {twoFactor.enroll.secret.replace(/(.{4})/g, "$1 ").trim()}
+                    </code>
+                    <p className="text-[11px] text-[#128C7E]/80">
+                      Esta tela aparece só até a configuração ser concluída. Não tire print nem envie esta chave a ninguém.
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-sm text-[#128C7E]">
+                    Abra o Google Authenticator no celular e digite o código de 6 números do Admin Central.
+                  </p>
+                )}
+                <div className="space-y-1.5">
+                  <Label htmlFor="admin-2fa-code" className="text-[#075E54]">Código do Google Authenticator</Label>
+                  <Input
+                    id="admin-2fa-code"
+                    value={loginCode}
+                    onChange={(e) => setLoginCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    autoFocus
+                    maxLength={6}
+                    placeholder="000000"
+                    required
+                    className="bg-[#F0FDF4] border-[#E8F5F1] text-center text-lg tracking-[0.4em] focus-visible:ring-[#25D366]"
+                  />
+                </div>
+              </div>
+            )}
             <Button type="submit" disabled={loggingIn} className="w-full bg-[#25D366] hover:bg-[#128C7E] text-white">
-              {loggingIn ? <Loader2 className="h-4 w-4 animate-spin" /> : "Entrar"}
+              {loggingIn ? <Loader2 className="h-4 w-4 animate-spin" /> : twoFactor ? "Confirmar código" : "Continuar"}
             </Button>
+            {twoFactor && (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={loggingIn}
+                onClick={() => { setTwoFactor(null); setLoginCode(""); }}
+                className="w-full text-[#128C7E]"
+              >
+                Voltar
+              </Button>
+            )}
           </form>
         </Card>
       </div>

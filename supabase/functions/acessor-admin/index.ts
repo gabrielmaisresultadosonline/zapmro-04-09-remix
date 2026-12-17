@@ -7,7 +7,8 @@
 // ============================================================
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-import { adminCentralSecret, isAdminCentralConfigured, verifyAdminCentral } from "../_shared/admin-central-auth.ts";
+import { adminCentralSecret, isAdminCentralConfigured, issueAdminCentralSession, verifyAdminCentralPasswordStep } from "../_shared/admin-central-auth.ts";
+import { adminCentralLogin, postgresTotpStore } from "../_shared/admin-central-2fa.ts";
 import { installSecureMetaFetch } from "../_shared/meta-secure-fetch.ts";
 // Toda chamada à Meta sai assinada com o segredo do app (ver _shared/meta-secure-fetch.ts).
 installSecureMetaFetch();
@@ -20,7 +21,12 @@ const corsHeaders = {
 };
 
 // Mesma credencial do Admin Central: só existe no servidor, nunca no código.
-const signingSecret = () => { const s = adminCentralSecret(); return s.passwordSha256 + s.email; };
+// A chave inclui um segredo que só o servidor tem: quem souber a senha não
+// consegue fabricar um token e pular o código do autenticador.
+const signingSecret = () => {
+  const s = adminCentralSecret();
+  return `${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""}|${s.passwordSha256}|${s.email}`;
+};
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 
 const admin = createClient(
@@ -51,7 +57,8 @@ async function sign(expiresAt: number): Promise<string> {
 }
 
 async function verifyToken(token: string | null): Promise<boolean> {
-  if (!isAdminCentralConfigured() || !token || !token.includes(".")) return false;
+  if (!isAdminCentralConfigured() || (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "").length < 20) return false;
+  if (!token || !token.includes(".")) return false;
   const [expiresRaw] = token.split(".");
   const expiresAt = Number(expiresRaw);
   if (!Number.isFinite(expiresAt) || expiresAt < Date.now()) return false;
@@ -75,10 +82,24 @@ Deno.serve(async (req) => {
 
   // ---------- login ----------
   if (action === "login") {
-    const email = String(payload.email ?? "").trim().toLowerCase();
-    const password = String(payload.password ?? "");
-    if (!(await verifyAdminCentral(email, password))) {
-      return json({ success: false, error: "Credenciais inválidas" }, 401);
+    // Mesma porta do Admin Central: senha + código do Google Authenticator.
+    // O autenticador é configurado na primeira entrada do /admincentral.
+    const code = String(payload.code ?? "").trim();
+    if (!code) return json({ success: false, error: "Informe o código do Google Authenticator." }, 401);
+    const result = await adminCentralLogin(
+      { email: payload.email, password: payload.password, code },
+      {
+        checkPassword: verifyAdminCentralPasswordStep,
+        issueSession: issueAdminCentralSession,
+        store: postgresTotpStore(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""),
+        now: () => Date.now(),
+      },
+    );
+    if (result.body.step !== "done") {
+      const error = result.status === 409
+        ? "Configure primeiro o Google Authenticator entrando no /admincentral."
+        : String(result.body.error ?? "Credenciais inválidas");
+      return json({ success: false, error }, result.status === 200 ? 401 : result.status);
     }
     return json({ success: true, token: await sign(Date.now() + TOKEN_TTL_MS) });
   }

@@ -52,6 +52,7 @@ const AcessorAdmin = () => {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(ADMIN_TOKEN_KEY));
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [stats, setStats] = useState<Record<string, number>>({});
@@ -89,12 +90,13 @@ const AcessorAdmin = () => {
     setBusy(true);
     try {
       const data = await callAcessorAdmin<{ success: boolean; token?: string; error?: string }>("login", {
-        email: email.trim(), password,
+        email: email.trim(), password, code,
       });
       if (!data.success || !data.token) throw new Error(data.error || "Credenciais inválidas");
       localStorage.setItem(ADMIN_TOKEN_KEY, data.token);
       setToken(data.token);
       setPassword("");
+      setCode("");
     } catch (error) {
       toast({ title: "Login recusado", description: error instanceof Error ? error.message : "Tente novamente", variant: "destructive" });
     } finally {
@@ -146,6 +148,14 @@ const AcessorAdmin = () => {
               <div className="space-y-1">
                 <Label htmlFor="admin-pass">Senha</Label>
                 <Input id="admin-pass" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="admin-code">Código do Google Authenticator</Label>
+                <Input
+                  id="admin-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000"
+                  value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} required
+                />
+                <p className="text-xs text-muted-foreground">O mesmo autenticador configurado no Admin Central.</p>
               </div>
               <Button type="submit" className="w-full" disabled={busy}>
                 {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Entrar

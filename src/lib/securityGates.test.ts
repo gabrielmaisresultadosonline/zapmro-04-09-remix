@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createHmac } from "node:crypto";
-import { sha256Hex } from "../../supabase/functions/_shared/admin-central-auth";
+import { issueAdminSession, sha256Hex } from "../../supabase/functions/_shared/admin-central-auth";
 import { isOperatorRequest, legacyLock } from "../../supabase/functions/_shared/legacy-lock";
 import { verifyMetaSignature } from "../../supabase/functions/_shared/meta-webhook-signature";
 import { generateWebhookSecret } from "./webhookSecret";
@@ -21,7 +21,10 @@ describe("tranca dos módulos antigos", () => {
     const admin = { email: "dono@site.com", passwordSha256: await sha256Hex("Senha-Forte-2026") };
     const config = { serviceRoleKey: SERVICE_KEY, admin };
     expect(await isOperatorRequest(new Headers({ authorization: `Bearer ${SERVICE_KEY}` }), config)).toBe(true);
-    expect(await isOperatorRequest(new Headers({ "x-admin-central-email": "dono@site.com", "x-admin-central-password": "Senha-Forte-2026" }), config)).toBe(true);
+    // A senha pura não abre mais: só a sessão emitida depois do autenticador.
+    expect(await isOperatorRequest(new Headers({ "x-admin-central-email": "dono@site.com", "x-admin-central-password": "Senha-Forte-2026" }), config)).toBe(false);
+    const session = await issueAdminSession(admin, SERVICE_KEY, Date.now());
+    expect(await isOperatorRequest(new Headers({ "x-admin-central-email": "dono@site.com", "x-admin-central-password": session!.token }), config)).toBe(true);
   });
 
   it("servidor sem chave ou sem senha configurada nega todo mundo", async () => {

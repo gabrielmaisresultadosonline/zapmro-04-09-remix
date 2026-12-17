@@ -1,10 +1,13 @@
 import { corsHeaders } from "../_shared/cors.ts";
-import { ADMIN_NOT_CONFIGURED_MESSAGE, isAdminCentralConfigured, verifyAdminCentral, verifyAdminCentralPassword } from "../_shared/admin-central-auth.ts";
+import { ADMIN_NOT_CONFIGURED_MESSAGE, isAdminCentralConfigured, issueAdminCentralSession, verifyAdminCentralPasswordStep } from "../_shared/admin-central-auth.ts";
+import { adminCentralLogin, postgresTotpStore } from "../_shared/admin-central-2fa.ts";
 
 
 type LoginBody = {
   adminEmail?: unknown;
   adminPassword?: unknown;
+  /** Código de 6 dígitos do Google Authenticator (segunda etapa). */
+  code?: unknown;
 };
 
 function json(body: unknown, status = 200) {
@@ -29,26 +32,21 @@ Deno.serve(async (req) => {
 
   try {
     const body = (await req.json()) as LoginBody;
-    const email = typeof body.adminEmail === "string"
-      ? body.adminEmail.trim().toLowerCase()
-      : "";
-    const password = typeof body.adminPassword === "string"
-      ? body.adminPassword
-      : "";
-
-    if (!email || !password || email.length > 254 || password.length > 128) {
-      return json({ success: false, error: "Credenciais inválidas" }, 401);
-    }
-
     if (!isAdminCentralConfigured()) {
       return json({ success: false, error: ADMIN_NOT_CONFIGURED_MESSAGE }, 401);
     }
 
-    if (!(await verifyAdminCentral(email, password))) {
-      return json({ success: false, error: "Credenciais inválidas" }, 401);
-    }
-
-    return json({ success: true });
+    // A senha sozinha nunca devolve sessão: só senha + código do autenticador.
+    const result = await adminCentralLogin(
+      { email: body.adminEmail, password: body.adminPassword, code: body.code },
+      {
+        checkPassword: verifyAdminCentralPasswordStep,
+        issueSession: issueAdminCentralSession,
+        store: postgresTotpStore(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""),
+        now: () => Date.now(),
+      },
+    );
+    return json(result.body, result.status);
   } catch (error) {
     console.error("[crm-central-admin-login] Invalid request:", error);
     return json({ success: false, error: "Requisição inválida" }, 400);

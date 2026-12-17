@@ -177,10 +177,12 @@ PERIODO_LOG="$(mktemp)"; trap 'rm -f "$PERIODO_LOG"' EXIT
 ler_logs_nginx 2>/dev/null | filtrar_periodo > "$PERIODO_LOG"
 if [ ! -s "$PERIODO_LOG" ]; then
   docker logs zapmro-gateway 2>&1 | filtrar_periodo > "$PERIODO_LOG" || true
+  IP_INTERNO=1
 fi
 
 titulo "8) Quem chamou o Admin Central no período (endereço IP e quantidade)"
 if [ -s "$PERIODO_LOG" ]; then
+  [ "${IP_INTERNO:-0}" = 1 ] && echo "  ATENÇÃO: o registro externo desse horário não existe mais; os IPs abaixo (172.x) são internos e não identificam ninguém."
   grep -E 'crm-central-admin|admincentral|export-secrets|exportar-(tabela|storage)-vps|acessor-admin' "$PERIODO_LOG" \
     | awk '{print $1}' | sort | uniq -c | sort -rn | head -20 \
     | awk '{printf "  %7d chamadas  —  IP %s\n", $1, $2}'
@@ -210,6 +212,12 @@ docker logs zapmro-functions --since "$(date -u -d "@$INI_EPOCH" +%FT%TZ)" --unt
   | grep -E '\[ADMIN\]|impersonate|export|dump|disconnect_whatsapp|delete_user|set_password' \
   | grep -viE 'token|secret|password=|apikey' | cut -c1-220 | tail -60 | sed 's/^/  /'
 echo "  (se vier vazio, o registro desse horário já foi substituído ou nada foi anotado)"
+
+titulo "9b) Mensagens que a Meta confirmou mas que NÃO saíram pelo sistema (envio por fora, com chave copiada)"
+docker logs zapmro-functions --since "$(date -u -d "@$INI_EPOCH" +%FT%TZ)" 2>&1 \
+  | awk '/mensagem local não encontrada/ { p = 1 } p && /userId:/ { u = $NF } p && /metaMessageId:/ { if (!($NF in v)) { v[$NF] = 1; c[u]++ } p = 0 }
+         END { n = 0; for (k in c) { printf "  %7d mensagens  —  cadastro %s\n", c[k], k; n++ } if (!n) print "  nenhuma registrada (ou o registro já foi substituído)" }'
+echo "  (conta do início do período até agora; o registro guarda só as últimas horas)"
 
 titulo "10) Entradas no servidor por SSH (acesso direto à VPS)"
 last -F -i 2>/dev/null | head -25 | sed 's/^/  /' || true

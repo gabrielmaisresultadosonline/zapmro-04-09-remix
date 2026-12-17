@@ -2,6 +2,7 @@ import { isOnboardingVideoSlot, onboardingVideoKey } from "../_shared/onboarding
 import { clearCommercialAccessCache, isFreeTrialEnabled } from "../_shared/plan-access.ts";
 import { ADMIN_NOT_CONFIGURED_MESSAGE, isAdminCentralConfigured, verifyAdminCentral, verifyAdminCentralPassword } from "../_shared/admin-central-auth.ts";
 import { revokeManyUserSessions } from "../_shared/password-reset.ts";
+import { deliverPasswordResetLink, releasePasswordResetClaims, type PasswordResetClaim } from "../_shared/password-reset-delivery.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import {
@@ -99,6 +100,52 @@ serve(async (req) => {
 
     if (action === "login") {
       return json({ success: true });
+    }
+
+    if (action === "send_password_reset_emails") {
+      // Lotes pequenos comandados pelo painel: o SMTP nunca recebe tudo de uma vez
+      // e um painel fechado no meio não perde nada (o cliente ainda pede o link).
+      if ((body as any)?.retryFailed === true) {
+        await supabase.from("crm_password_reset_requirements")
+          .update({ email_attempts: 0, email_claimed_at: null })
+          .is("email_sent_at", null)
+          .gte("email_attempts", 3);
+      }
+      const { data: claimedRows, error: claimError } = await supabase.rpc("crm_password_reset_claim_email_batch", { p_limit: 8 });
+      if (claimError) {
+        console.error("[PASSWORD-RESET] Falha ao reservar e-mails:", claimError.message);
+        return json({ success: false, error: "Não foi possível preparar os e-mails. Atualize o servidor e tente novamente." }, 500);
+      }
+      const claims = (claimedRows || []) as PasswordResetClaim[];
+      let sent = 0;
+      let failed = 0;
+      let consecutiveFailures = 0;
+      let halted = false;
+      let lastError = "";
+      for (let index = 0; index < claims.length; index++) {
+        try {
+          await deliverPasswordResetLink(supabase, claims[index]);
+          sent += 1;
+          consecutiveFailures = 0;
+        } catch (deliverError) {
+          failed += 1;
+          consecutiveFailures += 1;
+          lastError = String((deliverError as Error)?.message || deliverError).slice(0, 200);
+          console.error("[PASSWORD-RESET] E-mail não enviado:", lastError);
+          await releasePasswordResetClaims(supabase, [claims[index].user_id]);
+          if (consecutiveFailures >= 3) {
+            // O servidor de e-mail está recusando: para aqui em vez de queimar a lista.
+            halted = true;
+            await releasePasswordResetClaims(supabase, claims.slice(index + 1).map((claim) => claim.user_id));
+            break;
+          }
+        }
+      }
+      const pendingQuery = () => supabase.from("crm_password_reset_requirements")
+        .select("user_id", { count: "exact", head: true }).is("email_sent_at", null);
+      const { count: remaining } = await pendingQuery().lt("email_attempts", 3);
+      const { count: exhausted } = await pendingQuery().gte("email_attempts", 3);
+      return json({ success: true, sent, failed, halted, lastError, remaining: remaining ?? 0, exhausted: exhausted ?? 0 });
     }
 
     if (action === "force_all_password_changes") {
@@ -1003,7 +1050,11 @@ serve(async (req) => {
         }
 
         const raw = await res.text();
-        if (res.ok) return json({ success: true });
+        if (res.ok) {
+          // Senha definida pelo suporte libera o cadastro sem depender do e-mail.
+          await supabase.from("crm_password_reset_requirements").delete().eq("user_id", userId);
+          return json({ success: true });
+        }
 
         let detail = raw;
         try {
@@ -1020,7 +1071,10 @@ serve(async (req) => {
       // 2ª tentativa: SDK admin, apenas se o caminho direto falhou.
       try {
         const { error } = await supabase.auth.admin.updateUserById(userId, { password: pwd });
-        if (!error) return json({ success: true });
+        if (!error) {
+          await supabase.from("crm_password_reset_requirements").delete().eq("user_id", userId);
+          return json({ success: true });
+        }
         console.error("[set_password] SDK falhou:", error.message);
         return json({
           success: false,
@@ -1097,6 +1151,7 @@ serve(async (req) => {
 
       const { error: updErr } = await supabase.auth.admin.updateUserById(targetUser.id, { password: tempPwd });
       if (updErr) throw updErr;
+      await supabase.from("crm_password_reset_requirements").delete().eq("user_id", targetUser.id);
 
       const fullName =
         targetUser.user_metadata?.full_name ||

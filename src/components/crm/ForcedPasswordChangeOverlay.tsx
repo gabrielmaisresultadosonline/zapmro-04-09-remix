@@ -1,35 +1,31 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, KeyRound, Loader2, LogOut, ShieldCheck } from "lucide-react";
+import { useLocation } from "react-router-dom";
+import { AlertCircle, CheckCircle2, Loader2, LogOut, Mail, ShieldCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 
 const CHECK_INTERVAL_MS = 10000;
+export const NEW_PASSWORD_PATH = "/crm/nova-senha";
 
 type PasswordSecurityResponse = {
   success?: boolean;
   required?: boolean;
+  emailHint?: string;
   error?: string;
-  passwordChanged?: boolean;
 };
 
-async function responseError(error: unknown): Promise<string> {
-  const response = (error as any)?.context;
-  if (response instanceof Response) {
-    const payload = await response.clone().json().catch(() => null) as PasswordSecurityResponse | null;
-    if (payload?.error) return payload.error;
-  }
-  return (error as Error)?.message || "Não foi possível concluir. Tente novamente.";
-}
-
+/**
+ * Aviso que bloqueia o CRM enquanto a troca de senha estiver pendente.
+ * A senha nova só pode ser criada pelo link enviado ao e-mail do cadastro:
+ * aqui não existe campo de senha, de propósito.
+ */
 export default function ForcedPasswordChangeOverlay() {
+  const location = useLocation();
   const [required, setRequired] = useState(false);
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmation, setConfirmation] = useState("");
+  const [emailHint, setEmailHint] = useState("seu e-mail");
+  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [sending, setSending] = useState(false);
 
   const check = useCallback(async () => {
     try {
@@ -43,7 +39,9 @@ export default function ForcedPasswordChangeOverlay() {
         { body: { action: "status" } },
       );
       if (invokeError) return;
-      setRequired(data?.success === true && data.required === true);
+      if (data?.success !== true) return;
+      setRequired(data.required === true);
+      if (data.emailHint) setEmailHint(data.emailHint);
     } catch {
       // Uma falha de rede não inventa uma troca nem derruba quem está usando.
     }
@@ -61,44 +59,35 @@ export default function ForcedPasswordChangeOverlay() {
     };
   }, [check]);
 
+  const visible = required && location.pathname !== NEW_PASSWORD_PATH;
+
   useEffect(() => {
-    if (!required) return;
+    if (!visible) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = previous; };
-  }, [required]);
+  }, [visible]);
 
-  if (!required) return null;
+  if (!visible) return null;
 
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
+  async function resend() {
     setError("");
-    if (!currentPassword) return setError("Informe sua senha atual.");
-    if (newPassword.length < 8 || !/\p{L}/u.test(newPassword) || !/\p{N}/u.test(newPassword)) {
-      return setError("Use pelo menos 8 caracteres, com uma letra e um número.");
-    }
-    if (newPassword === currentPassword) return setError("A nova senha precisa ser diferente da senha atual.");
-    if (newPassword !== confirmation) return setError("A confirmação não é igual à nova senha.");
-
-    setSaving(true);
+    setNotice("");
+    setSending(true);
     try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const email = session?.user?.email;
+      if (!email) throw new Error("Não encontramos o e-mail do cadastro. Saia e peça o link na tela de entrada.");
       const { data, error: invokeError } = await supabase.functions.invoke<PasswordSecurityResponse>(
         "crm-password-security",
-        { body: { action: "change_password", currentPassword, newPassword } },
+        { body: { action: "request_link", email } },
       );
-      if (invokeError) throw invokeError;
-      if (!data?.success) throw new Error(data?.error || "Não foi possível salvar a nova senha.");
-
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmation("");
-      setRequired(false);
-      await supabase.auth.signOut({ scope: "local" });
-      window.location.assign("/crm/login?passwordChanged=1");
-    } catch (submitError) {
-      setError(await responseError(submitError));
+      if (invokeError || !data?.success) throw new Error("Não foi possível reenviar agora. Tente novamente em alguns minutos.");
+      setNotice("Link reenviado. Confira a caixa de entrada e o spam. Só é enviado um e-mail a cada 2 minutos.");
+    } catch (resendError) {
+      setError((resendError as Error).message);
     } finally {
-      setSaving(false);
+      setSending(false);
     }
   }
 
@@ -114,37 +103,37 @@ export default function ForcedPasswordChangeOverlay() {
           <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-white/20">
             <ShieldCheck className="h-8 w-8" />
           </div>
-          <h1 id="forced-password-title" className="text-2xl font-black">Crie uma nova senha</h1>
-          <p className="mt-2 text-sm text-white/90">Por segurança, todos os usuários precisam trocar a senha antes de continuar.</p>
+          <h1 id="forced-password-title" className="text-2xl font-black">Crie uma nova senha pelo e-mail</h1>
+          <p className="mt-2 text-sm text-white/90">Por segurança, todas as senhas foram renovadas. A senha antiga não funciona mais.</p>
         </div>
 
-        <form onSubmit={submit} className="space-y-4 p-6">
+        <div className="space-y-4 p-6">
+          <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+            <Mail className="mt-0.5 h-5 w-5 shrink-0" />
+            <p>
+              Enviamos um link para <strong>{emailHint}</strong>. Abra o e-mail e clique em <strong>Criar nova senha</strong>.
+              O link vale por 24 horas.
+            </p>
+          </div>
+          {notice && (
+            <div role="status" className="flex items-start gap-2 rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-700">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> {notice}
+            </div>
+          )}
           {error && (
             <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
             </div>
           )}
-          <div className="space-y-2">
-            <Label htmlFor="forced-current-password" className="text-slate-700">Senha atual</Label>
-            <Input id="forced-current-password" type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} disabled={saving} autoFocus />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="forced-new-password" className="text-slate-700">Nova senha</Label>
-            <Input id="forced-new-password" type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} disabled={saving} placeholder="Mínimo 8 caracteres, com letra e número" />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="forced-confirm-password" className="text-slate-700">Repita a nova senha</Label>
-            <Input id="forced-confirm-password" type="password" autoComplete="new-password" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} disabled={saving} />
-          </div>
-          <Button type="submit" disabled={saving} className="h-12 w-full bg-[#128C7E] text-white hover:bg-[#075E54]">
-            {saving ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <KeyRound className="mr-2 h-5 w-5" />}
-            {saving ? "Salvando nova senha…" : "Salvar nova senha"}
+          <Button type="button" onClick={resend} disabled={sending} className="h-12 w-full bg-[#128C7E] text-white hover:bg-[#075E54]">
+            {sending ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Mail className="mr-2 h-5 w-5" />}
+            {sending ? "Reenviando…" : "Reenviar link para meu e-mail"}
           </Button>
-          <button type="button" onClick={logout} disabled={saving} className="flex w-full items-center justify-center gap-2 text-sm text-slate-500 hover:text-slate-800">
+          <button type="button" onClick={logout} disabled={sending} className="flex w-full items-center justify-center gap-2 text-sm text-slate-500 hover:text-slate-800">
             <LogOut className="h-4 w-4" /> Sair da conta
           </button>
           <p className="text-center text-xs text-slate-500">Suas conversas, contatos e conexões não serão apagados.</p>
-        </form>
+        </div>
       </div>
     </div>
   );

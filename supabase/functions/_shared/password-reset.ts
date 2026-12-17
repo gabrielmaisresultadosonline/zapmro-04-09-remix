@@ -1,6 +1,6 @@
 export const PASSWORD_CHANGE_REQUIRED_CODE = "PASSWORD_CHANGE_REQUIRED";
 export const PASSWORD_CHANGE_REQUIRED_MESSAGE = "Por segurança, crie uma nova senha para continuar usando o CRM.";
-export { validateForcedNewPassword } from "./password-reset-rules.ts";
+export { validateNewPassword } from "./password-reset-rules.ts";
 
 export async function isPasswordChangeRequired(supabase: any, userId: string): Promise<boolean> {
   const { data, error } = await supabase
@@ -15,6 +15,31 @@ export async function isPasswordChangeRequired(supabase: any, userId: string): P
     return false;
   }
   return Boolean(data?.user_id);
+}
+
+/** Grava uma senha direto no serviço de autenticação (sem repetição automática). */
+export async function setUserPassword(userId: string, password: string): Promise<void> {
+  const env = (globalThis as any).Deno?.env;
+  const base = (env?.get("SUPABASE_URL") ?? "").replace(/\/+$/, "");
+  const key = env?.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  if (!base || !key) throw new Error("Servidor de autenticação não configurado.");
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetch(`${base}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
+      method: "PUT",
+      headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      const detail = await response.text().catch(() => "");
+      throw new Error(detail || `HTTP ${response.status}`);
+    }
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Encerra todas as sessões de um usuário sem alterar seus dados ou conexões. */

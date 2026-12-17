@@ -18,6 +18,7 @@ import Sales from "./pages/Sales";
  */
 const CRM = lazy(() => import("./pages/CRM"));
 const CRMLogin = lazy(() => import("./pages/CRMLogin"));
+const CRMNewPassword = lazy(() => import("./pages/CRMNewPassword"));
 const AdminCentral = lazy(() => import("./pages/AdminCentral"));
 const GoogleContactsCallback = lazy(() => import("./pages/GoogleContactsCallback"));
 const PortfolioVerification = lazy(() => import("./pages/PortfolioVerification"));
@@ -60,6 +61,7 @@ const App = () => (
             <Route path="/" element={<Navigate to="/vendas" replace />} />
             <Route path="/crm" element={<AccessGate><CRM /></AccessGate>} />
             <Route path="/crm/login" element={<CRMLogin />} />
+            <Route path="/crm/nova-senha" element={<CRMNewPassword />} />
             <Route path="/admincentral" element={<AdminCentral />} />
             <Route path="/administracao" element={<AdminCentral />} />
             <Route path="/vendas" element={<Sales />} />

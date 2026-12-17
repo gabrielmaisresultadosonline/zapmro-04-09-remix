@@ -62,6 +62,29 @@ const CRMLogin = () => {
    const freeTrialEnabled = useFreeTrialEnabled();
    const location = useLocation();
    const passwordChanged = new URLSearchParams(location.search).get('passwordChanged') === '1';
+   const [resetLinkNotice, setResetLinkNotice] = useState('');
+   const [resetLinkSending, setResetLinkSending] = useState(false);
+   // Troca de senha obrigatória: a senha nova só é criada pelo link do e-mail.
+   const requestPasswordLink = async () => {
+     const target = email.trim().toLowerCase();
+     if (!/^\S+@\S+\.\S+$/.test(target)) {
+       setResetLinkNotice('Digite seu e-mail no campo acima e clique de novo.');
+       return;
+     }
+     setResetLinkSending(true);
+     try {
+       const { data, error: invokeError } = await supabase.functions.invoke('crm-password-security', {
+         body: { action: 'request_link', email: target },
+       });
+       setResetLinkNotice(invokeError || !data?.success
+         ? 'Não foi possível enviar agora. Tente novamente em alguns minutos.'
+         : 'Se este e-mail tiver uma troca de senha pendente, o link acabou de ser enviado. Confira a caixa de entrada e o spam.');
+     } catch {
+       setResetLinkNotice('Não foi possível enviar agora. Tente novamente em alguns minutos.');
+     } finally {
+       setResetLinkSending(false);
+     }
+   };
    useEffect(() => { void trackZapmro('PageView'); }, []);
    useEffect(() => {
      const params = new URLSearchParams(location.search);
@@ -400,6 +423,23 @@ const CRMLogin = () => {
             {isRegistering ? 'Já tem uma conta? Entre aqui' : 'Não tem uma conta? Cadastre-se agora'}
           </button>
         </div>
+
+        {!isRegistering && (
+          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-center">
+            <p className="text-xs text-amber-900">
+              Sua senha antiga parou de funcionar? Por segurança, a senha nova é criada pelo link enviado ao seu e-mail.
+            </p>
+            <button
+              type="button"
+              onClick={requestPasswordLink}
+              disabled={resetLinkSending}
+              className="mt-2 text-sm font-bold text-amber-800 underline hover:text-amber-950 disabled:opacity-60"
+            >
+              {resetLinkSending ? 'Enviando…' : 'Receber link para criar nova senha'}
+            </button>
+            {resetLinkNotice && <p role="status" className="mt-2 text-xs font-medium text-amber-900">{resetLinkNotice}</p>}
+          </div>
+        )}
 
         <p className="text-xs text-muted-foreground text-center mt-4">
            Plataforma Segura & Criptografada

@@ -278,3 +278,54 @@ export async function sendCrmAccessReminderEmail(params: {
 
   await sendSmtpEmail({ to: params.to, subject, htmlBody: html, textBody: text });
 }
+
+export async function sendCrmPasswordResetEmail(params: {
+  to: string;
+  fullName?: string;
+  link: string;
+  validHours: number;
+}) {
+  const firstName = (params.fullName || "").split(" ")[0] || "cliente";
+  const subject = `🔐 Crie sua nova senha — ZapMRO CRM`;
+
+  const html = `<!DOCTYPE html><html><body style="margin:0;padding:0;background:#f5f7fa;font-family:Arial,Helvetica,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f5f7fa;padding:24px 0;">
+    <tr><td align="center">
+      <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,0.06);">
+        <tr><td style="background:linear-gradient(135deg,#128C7E 0%,#25D366 100%);padding:32px 30px;text-align:center;">
+          <h1 style="color:#fff;margin:0;font-size:24px;">Crie sua nova senha 🔐</h1>
+          <p style="color:#e6fffa;margin:8px 0 0;font-size:14px;">Atualização de segurança do ZapMRO CRM</p>
+        </td></tr>
+        <tr><td style="padding:30px;">
+          <p style="color:#111;font-size:16px;margin:0 0 12px;">Olá <strong>${firstName}</strong>,</p>
+          <p style="color:#333;font-size:15px;line-height:1.6;margin:0 0 20px;">
+            Por segurança, todas as senhas do ZapMRO CRM foram renovadas. <strong>Sua senha antiga não funciona mais.</strong>
+            Clique no botão abaixo para criar uma senha nova e voltar a usar o CRM.
+          </p>
+          <table cellpadding="0" cellspacing="0" style="margin:0 auto;"><tr><td>
+            <a href="${params.link}" style="display:inline-block;background:#25D366;color:#fff;text-decoration:none;padding:14px 32px;border-radius:12px;font-weight:bold;font-size:15px;">🔑 Criar nova senha</a>
+          </td></tr></table>
+          <p style="color:#666;font-size:13px;line-height:1.6;margin:24px 0 0;">
+            Se o botão não abrir, copie este endereço no navegador:<br/>
+            <a href="${params.link}" style="color:#128C7E;word-break:break-all;">${params.link}</a>
+          </p>
+          <p style="color:#b45309;background:#fef3c7;border:1px solid #fde68a;border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.6;margin:24px 0 0;">
+            ⚠️ O link vale por ${params.validHours} horas e só pode ser usado uma vez. Não encaminhe este e-mail.
+            Suas conversas, contatos e conexões continuam guardados.
+          </p>
+        </td></tr>
+        <tr><td style="background:#0f172a;padding:16px;text-align:center;">
+          <p style="color:#94a3b8;margin:0;font-size:12px;">© ${new Date().getFullYear()} ZapMRO • CRM oficial API Meta WhatsApp</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table></body></html>`;
+
+  const text =
+    `Olá ${firstName},\n\n` +
+    `Por segurança, todas as senhas do ZapMRO CRM foram renovadas. Sua senha antiga não funciona mais.\n\n` +
+    `Crie sua nova senha neste link (vale por ${params.validHours} horas e só pode ser usado uma vez):\n${params.link}\n\n` +
+    `Suas conversas, contatos e conexões continuam guardados.\n\n— Equipe ZapMRO`;
+
+  await sendSmtpEmail({ to: params.to, subject, htmlBody: html, textBody: text });
+}

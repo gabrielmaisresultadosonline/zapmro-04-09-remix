@@ -649,6 +649,7 @@ export default function AdminCentral() {
   const [usersListOpen, setUsersListOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [forcingPasswordReset, setForcingPasswordReset] = useState(false);
+  const [passwordEmailProgress, setPasswordEmailProgress] = useState("");
 
   const [selected, setSelected] = useState<AdminUser | null>(null);
   const [insights, setInsights] = useState<Insights | null>(null);
@@ -744,9 +745,42 @@ export default function AdminCentral() {
     }
   }
 
+  type PasswordEmailBatch = { sent?: number; failed?: number; halted?: boolean; lastError?: string; remaining?: number; exhausted?: number };
+
+  /** Envia os links em lotes pequenos até acabar ou o servidor de e-mail recusar. */
+  async function sendPasswordResetEmails(retryFailed: boolean) {
+    if (!creds) return;
+    let totalSent = 0;
+    let last: PasswordEmailBatch = {};
+    setPasswordEmailProgress("Enviando e-mails…");
+    try {
+      for (let round = 0; round < 1000; round++) {
+        last = await adminCall<PasswordEmailBatch>(
+          "send_password_reset_emails", creds, { retryFailed: retryFailed && round === 0 }, { timeoutMs: ADMIN_TIMEOUTS.export },
+        );
+        totalSent += last.sent ?? 0;
+        setPasswordEmailProgress(`Enviando e-mails… ${totalSent} enviados, ${last.remaining ?? 0} restantes`);
+        if (last.halted || (last.remaining ?? 0) === 0 || ((last.sent ?? 0) === 0 && (last.failed ?? 0) === 0)) break;
+      }
+      const notSent = (last.remaining ?? 0) + (last.exhausted ?? 0);
+      if (notSent > 0) {
+        toast.warning(`${totalSent} e-mails enviados; ${notSent} ainda não saíram${last.lastError ? ` (${last.lastError})` : ""}. Clique em "Reenviar e-mails de troca" mais tarde. Esses clientes também podem pedir o link na tela de entrada.`);
+      } else if (totalSent > 0) {
+        toast.success(`Link de troca de senha enviado para ${totalSent} e-mails.`);
+      } else {
+        toast.success("Nenhum e-mail de troca pendente.");
+      }
+    } catch (err) {
+      toast.error(`O envio parou depois de ${totalSent} e-mails. Clique em "Reenviar e-mails de troca" para continuar.`);
+      console.error("[admincentral] envio de e-mails de troca", err);
+    } finally {
+      setPasswordEmailProgress("");
+    }
+  }
+
   async function handleForceAllPasswordChanges() {
     if (forcingPasswordReset || !creds) return;
-    if (!confirm(`Exigir troca de senha em TODOS os ${users.length} cadastros?\n\nAs sessões antigas serão encerradas. Cada usuário precisará criar uma senha nova para voltar a usar o CRM. Conexões, contatos e conversas serão preservados.`)) return;
+    if (!confirm(`Exigir troca de senha POR E-MAIL em TODOS os ${users.length} cadastros?\n\nA senha antiga de todos deixa de funcionar e as sessões são encerradas. Cada cliente recebe no e-mail do cadastro um link para criar a senha nova — só quem abre o e-mail consegue trocar. Conexões, contatos e conversas são preservados.`)) return;
     setForcingPasswordReset(true);
     try {
       const data = await adminCall<{
@@ -758,17 +792,25 @@ export default function AdminCentral() {
       if (data.sessionWarning) {
         toast.warning(data.sessionWarning);
       } else {
-        toast.success(`Troca obrigatória ativada para ${data.requiredCount ?? users.length} cadastros. ${data.sessionsRevoked ?? 0} sessões antigas foram encerradas.`);
+        toast.success(`Troca obrigatória ativada para ${data.requiredCount ?? users.length} cadastros. Enviando os links por e-mail…`);
       }
-      if ((data.sessionsFailed ?? 0) > 0) {
-        toast.warning(`${data.sessionsFailed} encerramentos de sessão não foram confirmados; a troca de senha continua obrigatória.`);
-      }
+      await sendPasswordResetEmails(false);
     } catch (err) {
       if (isUnconfirmed(err)) {
         toast.error("A operação não foi confirmada. Aguarde e verifique antes de clicar novamente.");
       } else {
         reportError(err, "Erro ao exigir troca de senha");
       }
+    } finally {
+      setForcingPasswordReset(false);
+    }
+  }
+
+  async function handleResendPasswordEmails() {
+    if (forcingPasswordReset || !creds) return;
+    setForcingPasswordReset(true);
+    try {
+      await sendPasswordResetEmails(true);
     } finally {
       setForcingPasswordReset(false);
     }
@@ -1172,7 +1214,11 @@ export default function AdminCentral() {
           <div className="flex gap-2 flex-wrap">
             <Button variant="destructive" size="sm" onClick={handleForceAllPasswordChanges} disabled={forcingPasswordReset || loading || users.length === 0}>
               {forcingPasswordReset ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <KeyRound className="h-4 w-4 mr-2" />}
-              {forcingPasswordReset ? "Ativando troca…" : "Forçar troca de senha"}
+              {forcingPasswordReset ? (passwordEmailProgress || "Ativando troca…") : "Forçar troca de senha por e-mail"}
+            </Button>
+            <Button variant="outline" size="sm" onClick={handleResendPasswordEmails} disabled={forcingPasswordReset || loading} className="bg-white border-red-200 text-red-700 hover:bg-red-50">
+              <Mail className="h-4 w-4 mr-2" />
+              Reenviar e-mails de troca
             </Button>
             <Button variant="outline" size="sm" onClick={() => loadUsers()} disabled={loading} className="bg-white border-[#E8F5F1] text-[#075E54] hover:bg-[#F0FDF4]">
               <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />

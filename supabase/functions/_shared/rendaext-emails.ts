@@ -2,6 +2,10 @@ import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 
 
+/** O nome vem de um formulário público: vai para o e-mail só como texto, nunca como HTML. */
+const escapeHtml = (value: unknown) => String(value ?? "").slice(0, 120)
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
 export const buildRendaExtEmail = (name: string) => `<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;background:#f4f4f4;margin:0;padding:0;">
 <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto;background:#ffffff;">
 <tr><td style="background:linear-gradient(135deg,#FFD700 0%,#FFA500 100%);padding:30px;text-align:center;">
@@ -9,7 +13,7 @@ export const buildRendaExtEmail = (name: string) => `<!DOCTYPE html><html><body 
 <h1 style="color:#000;margin:15px 0 0 0;font-size:24px;">🎉 Aula Liberada!</h1>
 </td></tr>
 <tr><td style="padding:30px;color:#333;">
-<p style="font-size:16px;">Olá <strong>${name}</strong>!</p>
+<p style="font-size:16px;">Olá <strong>${escapeHtml(name)}</strong>!</p>
 <p style="font-size:16px;">Parabéns pelo interesse, você é um dos empreendedores de sucesso que a partir de agora vai aprender o novo método.</p>
 <div style="background:#f8f9fa;border-left:4px solid #FFD700;padding:20px;margin:20px 0;border-radius:8px;">
 <p style="margin:0 0 10px 0;font-weight:bold;font-size:18px;">📚 Acesse sua aula aqui:</p>

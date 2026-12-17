@@ -2,6 +2,9 @@ import { useIsTrialPlan } from "@/lib/planAccess";
 import { requestCommercialAccessRecheck } from "@/lib/commercialAccess";
 import PaidFeatureLock from "@/components/crm/PaidFeatureLock";
 import { ApiKeySettingsDialog } from "@/components/crm/ApiKeySettingsDialog";
+import { CrmTwoFactorDialog, TwoFactorLockedPanel } from "@/components/crm/CrmTwoFactor";
+import { useCrmTwoFactorUnlocked } from "@/lib/crmTwoFactor";
+import { requestCrmTwoFactor } from "@/lib/crmTwoFactorSession";
 import { UnsupportedMessageDiagnostic } from "@/components/crm/UnsupportedMessageDiagnostic";
 import { convertToWhatsAppVoice } from '@/lib/audioConvert';
 import { fetchNumberSettings, overlayNumberSettings, saveNumberSettings, splitNumberSettings } from "@/lib/numberSettings";
@@ -623,6 +626,8 @@ const CRM = () => {
     contactId: string;
     contactName: string;
   } | null>(null);
+    // Envios, templates, disparos e agendamentos só com o autenticador ativado nesta página.
+    const twoFactorUnlocked = useCrmTwoFactorUnlocked();
     const [activeTab, setActiveTab] = useState(() => {
       try {
         const saved = localStorage.getItem('crm_active_tab');
@@ -3825,6 +3830,7 @@ const CRM = () => {
    * Mantém o balão original com o erro e envia uma nova tentativa do mesmo texto.
    */
   const handleResendFailedMessage = async (message: any) => {
+    if (!(await requestCrmTwoFactor())) return;
     const targetContact = selectedContactRef.current;
     if (!targetContact?.wa_id) return;
 
@@ -3862,6 +3868,7 @@ const CRM = () => {
   };
 
   const handleSendMessage = async (translateBeforeSend = false) => {
+    if (!(await requestCrmTwoFactor())) return;
     if (readOnlyNumber) return;
     if (!newMessage.trim() || !selectedContact) return;
 
@@ -3935,6 +3942,7 @@ const CRM = () => {
   };
 
   const handleScheduleBatch = async () => {
+    if (!(await requestCrmTwoFactor())) return;
     let finalContactIds = [...selectedContactsForScheduling];
 
     if (selectedCampaignType === 'list') {
@@ -4099,6 +4107,7 @@ const CRM = () => {
     }
   };
   const handleScheduleBirthday = async () => {
+    if (!(await requestCrmTwoFactor())) return;
     if (!birthdayName || !birthdayNumber) {
       toast({ title: "Preencha nome e número", variant: "destructive" });
       return;
@@ -4184,6 +4193,7 @@ const CRM = () => {
   
   
   const handleCreateWebhook = async () => {
+    if (!(await requestCrmTwoFactor())) return;
     if (!newWebhook.name) return;
     setSaving(true);
     try {
@@ -4233,6 +4243,7 @@ const CRM = () => {
   };
 
   const toggleWebhookStatus = async (id: string, current: boolean) => {
+    if (!current && !(await requestCrmTwoFactor())) return;
     try {
       const { error } = await supabase.from('crm_webhooks').update({ is_active: !current }).eq('id', id);
       if (error) throw error;
@@ -4558,6 +4569,7 @@ const CRM = () => {
   };
 
   const handleSendMedia = async (file: File | Blob, type: 'audio' | 'video' | 'image' | 'document', isVoice = false, previewUrl?: string) => {
+    if (!(await requestCrmTwoFactor())) return;
     // IMPORTANTE: Se for áudio gravado aqui, isVoice deve ser true para que a Edge Function use o payload de voz da Meta
     // Arquivo de áudio escolhido (MP3, M4A, AAC, AMR) vai como arquivo normal, sem conversão.
     // Qualquer arquivo escolhido em "Áudio" vai como está; só formatos que o
@@ -4863,6 +4875,7 @@ const CRM = () => {
   const [resendingAudioIds, setResendingAudioIds] = useState<Set<string>>(new Set());
 
   const handleResendAudio = async (msg: any) => {
+    if (!(await requestCrmTwoFactor())) return;
     if (!msg?.id || !msg?.media_url) return;
     const contact = contacts.find(c => c.id === msg.contact_id) || selectedContact;
     const targetWaId = contact?.wa_id;
@@ -4979,6 +4992,7 @@ const CRM = () => {
   };
 
   const handleTriggerFlow = async (flowId: string) => {
+    if (!(await requestCrmTwoFactor())) return;
     if (!selectedContact) return;
 
     const isColdList = isConversationExpired(selectedContact);
@@ -5104,6 +5118,7 @@ const CRM = () => {
   };
 
   const handleManualAiReply = async (contactId: string) => {
+    if (!(await requestCrmTwoFactor())) return;
     if (isSending(contactId)) return;
     setContactSending(contactId, true);
 
@@ -5175,6 +5190,7 @@ const CRM = () => {
   };
 
   const handleScheduleMessage = async () => {
+    if (!(await requestCrmTwoFactor())) return;
     if (!selectedContact || !scheduleDate || !scheduleTime) {
       toast({ title: "Preencha a data e hora", variant: "destructive" });
       return;
@@ -5311,6 +5327,7 @@ const CRM = () => {
   };
 
   const handleSendTemplate = async (templateName: string, language: string) => {
+    if (!(await requestCrmTwoFactor())) return;
     if (!selectedContact || isSending(selectedContact.id)) return;
     const targetContactId = selectedContact.id;
     const targetWaId = selectedContact.wa_id;
@@ -5367,6 +5384,7 @@ const CRM = () => {
   };
 
   const handleSaveTemplate = async (template: any, opts?: { silent?: boolean }): Promise<{ success: boolean; id?: string; error?: string }> => {
+    if (!(await requestCrmTwoFactor())) return { success: false, error: 'Ative com o Google Authenticator para criar templates.' };
     setSaving(true);
     try {
       const { data, error } = await supabase.functions.invoke('meta-whatsapp-crm', {
@@ -5386,6 +5404,7 @@ const CRM = () => {
   };
 
   const handleDeleteTemplate = async (name: string) => {
+    if (!(await requestCrmTwoFactor())) return;
     try {
       const { error } = await supabase.functions.invoke('meta-whatsapp-crm', {
         body: { action: 'deleteTemplate', name, ...numberScopePatch() }
@@ -8522,7 +8541,8 @@ const CRM = () => {
 
             {/* Agendamentos */}
             <div className={cn("flex-1 h-full overflow-hidden", activeTab !== 'scheduling' && "hidden")}>
-              {activeTab === 'scheduling' && (
+              {activeTab === 'scheduling' && !twoFactorUnlocked && <TwoFactorLockedPanel area="Agendamentos" />}
+              {activeTab === 'scheduling' && twoFactorUnlocked && (
               <ScrollArea className="flex-1 p-3 sm:p-4 md:p-8 bg-muted/5">
                 <div className="max-w-7xl mx-auto space-y-4 md:space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-20">
                   <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 bg-card p-4 md:p-6 rounded-2xl border shadow-sm">
@@ -9465,7 +9485,8 @@ const CRM = () => {
                 <PaidFeatureLock feature="broadcast" />
               </div>
             )}
-            {activeTab === 'broadcast' && !isTrialPlan && (
+            {activeTab === 'broadcast' && !isTrialPlan && !twoFactorUnlocked && <TwoFactorLockedPanel area="Disparo" />}
+            {activeTab === 'broadcast' && !isTrialPlan && twoFactorUnlocked && (
               <Broadcaster key={activeNumberId || "default"} 
                 templates={templates} 
                 flows={flows} 
@@ -9483,7 +9504,8 @@ const CRM = () => {
             )}
 
             {activeTab === 'templates' && isTrialPlan && <PaidFeatureLock feature="templates" />}
-            {activeTab === 'templates' && !isTrialPlan && (
+            {activeTab === 'templates' && !isTrialPlan && !twoFactorUnlocked && <TwoFactorLockedPanel area="Templates" />}
+            {activeTab === 'templates' && !isTrialPlan && twoFactorUnlocked && (
               <ScrollArea className="flex-1 p-4 md:p-8 bg-muted/5">
                 <div className="max-w-7xl mx-auto space-y-6 md:space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
                   <div className="flex flex-col sm:flex-row justify-between sm:items-center bg-card p-4 md:p-6 rounded-2xl border shadow-sm gap-4">
@@ -12729,6 +12751,7 @@ const CRM = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <CrmTwoFactorDialog />
       <ApiKeySettingsDialog
         open={apiKeyDialogOpen}
         onOpenChange={setApiKeyDialogOpen}

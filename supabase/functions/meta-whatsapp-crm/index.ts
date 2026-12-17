@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { commercialUsageBlock, isTrialOnlyUser, startFreeTrialIfEnabled } from '../_shared/plan-access.ts';
 import { isPasswordChangeRequired, PASSWORD_CHANGE_REQUIRED_CODE, PASSWORD_CHANGE_REQUIRED_MESSAGE } from '../_shared/password-reset.ts';
+import { hasTwoFactorSession, requiresTwoFactor, serviceRpc, TWO_FACTOR_HEADER, TWO_FACTOR_REQUIRED_CODE, TWO_FACTOR_REQUIRED_MESSAGE } from '../_shared/user-two-factor.ts';
 import { canExportGoogleContact, googleExportName } from '../_shared/google-contact-policy.ts';
 import { expandSettingsPerNumber, mergeNumberSettings, loadNumberSettings } from '../_shared/number-settings.ts'
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.42.0"
@@ -3592,7 +3593,7 @@ else if (message.type === "unsupported") {
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-crm-2fa, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
 }
 
 const jsonResponse = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
@@ -6923,6 +6924,16 @@ async function fetchAndStoreIncomingMedia(
           code: PASSWORD_CHANGE_REQUIRED_CODE,
           error: PASSWORD_CHANGE_REQUIRED_MESSAGE,
         }, 403);
+      }
+
+      // Enviar, criar/apagar template e iniciar fluxo pedidos pelo usuário só
+      // rodam com a área ativada pelo Google Authenticator do cadastro (o token
+      // vive só na página aberta). Chamadas internas do servidor não passam aqui.
+      if (verifiedUserId && !trustedInternalRequest && requiresTwoFactor(action)) {
+        const twoFactorRpc = serviceRpc(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+        if (!(await hasTwoFactorSession(twoFactorRpc, verifiedUserId, req.headers.get(TWO_FACTOR_HEADER)))) {
+          return jsonResponse({ success: false, code: TWO_FACTOR_REQUIRED_CODE, error: TWO_FACTOR_REQUIRED_MESSAGE }, 403);
+        }
       }
 
       if (SALES_CONVERSION_ACTIONS.includes(action)) {

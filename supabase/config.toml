@@ -9,6 +9,9 @@ verify_jwt = false
 [functions.crm-password-security]
 verify_jwt = false
 
+[functions.crm-two-factor]
+verify_jwt = false
+
 [functions.sales-home-analytics]
 verify_jwt = false
 

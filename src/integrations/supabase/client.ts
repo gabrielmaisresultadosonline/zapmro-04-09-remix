@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { Database } from './types';
 import { brokeredPreviewStorage } from './previewAuthStorage';
 import { getActiveWhatsAppNumberId } from '@/lib/activeNumberContext';
+import { crmTwoFactorFetch } from '@/lib/crmTwoFactorSession';
 
 /**
  * As credenciais chegam por variáveis de ambiente (.env / painel de deploy).
@@ -37,6 +38,9 @@ export const supabase = createClient<Database>(
       persistSession: true,
       autoRefreshToken: true,
     },
+    // Envia a liberação do Google Authenticator do cadastro (só em memória)
+    // nos pedidos de dados e funções; ver src/lib/crmTwoFactorSession.ts.
+    global: { fetch: crmTwoFactorFetch },
   }
 );
 

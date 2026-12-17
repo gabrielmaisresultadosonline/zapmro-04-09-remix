@@ -1,3 +1,4 @@
+import { requestCrmTwoFactor } from "@/lib/crmTwoFactorSession";
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { Copy, FileText, Loader2, Workflow, X } from "lucide-react";
 import { toast } from "sonner";
@@ -67,6 +68,8 @@ export function NumberContentCopyDialog({ userId, source, numbers, onClose }: Nu
 
   const copySelected = async () => {
     if (!targetId || (selectedFlows.size === 0 && selectedTemplates.size === 0)) return;
+    // Copiar templates cria templates na Meta: exige o autenticador do cadastro.
+    if (selectedTemplates.size > 0 && !(await requestCrmTwoFactor())) return;
     setSaving(true);
     setResults([]);
 

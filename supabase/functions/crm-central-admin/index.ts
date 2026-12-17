@@ -890,6 +890,9 @@ serve(async (req) => {
       const passwordResetError = adminLog.find((l) => l.startsWith("crm_password_reset_requirements: ERRO")) || null;
       const numbersError = adminLog.find((l) => l.includes("ERRO") && !l.startsWith("crm_password_reset_requirements:")) || null;
       adminLog.push(`auth.users: ${allUsers.length}`);
+      // Carregado depois dos avisos acima para um erro aqui não virar "erro de números".
+      const twoFactorRows = await loadAll("crm_user_totp", "user_id, confirmed_at");
+      const twoFactorMap = new Map(twoFactorRows.map((row: any) => [row.user_id, row]));
 
       const profileMap = new Map((profiles || []).map((p: any) => [p.user_id, p]));
       const settingsMap = new Map((settings || []).map((s: any) => [s.user_id, s]));
@@ -921,6 +924,8 @@ serve(async (req) => {
           access_locked: p.access_locked === true,
           access_lock_reason: p.access_lock_reason || null,
           access_locked_at: p.access_locked_at || null,
+          two_factor_enabled: !!twoFactorMap.get(u.id)?.confirmed_at,
+          two_factor_started: twoFactorMap.has(u.id),
           password_reset_pending: passwordResetMap.has(u.id),
           password_reset_requested_at: passwordResetMap.get(u.id)?.requested_at || null,
           password_reset_email_sent_at: passwordResetMap.get(u.id)?.email_sent_at || null,
@@ -1017,6 +1022,23 @@ serve(async (req) => {
     }
 
     // ===== Travar / destravar o acesso de um cadastro =====
+    // ===== Redefinir o Google Authenticator de um cadastro =====
+    // Só chega aqui quem entrou no Admin Central com senha + autenticador.
+    // Apaga o autenticador e todas as liberações abertas: o cliente configura
+    // um novo (QR Code) na próxima vez que ativar uma área protegida.
+    if (action === "reset_user_two_factor") {
+      const { userId } = body as any;
+      if (typeof userId !== "string" || !/^[0-9a-f-]{36}$/i.test(userId)) {
+        return json({ success: false, error: "userId obrigatório" });
+      }
+      const { data, error } = await supabase.rpc("crm_user_totp_reset", { p_user_id: userId });
+      if (error) {
+        console.error("[reset_user_two_factor] falhou:", error.message);
+        return json({ success: false, error: "Não foi possível redefinir o autenticador. Atualize o servidor e tente de novo." });
+      }
+      return json({ success: true, had_authenticator: data === true });
+    }
+
     if (action === "lock_user" || action === "unlock_user") {
       const { userId, reason } = body as any;
       if (typeof userId !== "string" || !userId) {

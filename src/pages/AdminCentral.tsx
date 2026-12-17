@@ -74,6 +74,8 @@ type AdminUser = {
   access_locked?: boolean;
   access_lock_reason?: string | null;
   access_locked_at?: string | null;
+  two_factor_enabled?: boolean;
+  two_factor_started?: boolean;
   password_reset_pending?: boolean;
   password_reset_requested_at?: string | null;
   password_reset_email_sent_at?: string | null;
@@ -842,6 +844,23 @@ export default function AdminCentral() {
     }
   }
 
+  async function handleResetTwoFactor(user: AdminUser) {
+    if (!creds || isBusy(user.id, "two-factor-reset")) return;
+    if (!window.confirm(`Redefinir o Google Authenticator de ${user.email}?\n\nO autenticador atual deixa de valer e o cliente configura um novo (QR Code) na próxima vez que for enviar, disparar, agendar ou criar templates.`)) return;
+    setBusyFlag(user.id, "two-factor-reset", true);
+    try {
+      await adminCall("reset_user_two_factor", creds, { userId: user.id });
+      setUsers((previous) => previous.map((item) => item.id === user.id
+        ? { ...item, two_factor_enabled: false, two_factor_started: false }
+        : item));
+      toast.success(`Autenticador de ${user.email} redefinido.`);
+    } catch (err) {
+      reportError(err, "Não foi possível redefinir o autenticador");
+    } finally {
+      setBusyFlag(user.id, "two-factor-reset", false);
+    }
+  }
+
   function logout() {
     sessionStorage.removeItem(STORAGE_KEY);
     setCreds(null);
@@ -1536,6 +1555,7 @@ export default function AdminCentral() {
                         <span>📱 Cadastro: {u.whatsapp_profile_number}</span>
                       )}
                       <span>Cadastro: {new Date(u.created_at).toLocaleDateString("pt-BR")}</span>
+                      <span>🔐 Autenticador: {u.two_factor_enabled ? "ativado" : "não configurado"}</span>
                       {u.last_sign_in_at && (
                         <span>Último login: {new Date(u.last_sign_in_at).toLocaleDateString("pt-BR")}</span>
                       )}
@@ -1561,6 +1581,18 @@ export default function AdminCentral() {
                       >
                         {isBusy(u.id, "password-reset-resend") ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Mail className="mr-1 h-4 w-4" />}
                         {isBusy(u.id, "password-reset-resend") ? "Reenviando…" : "Reenviar link de troca"}
+                      </Button>
+                    )}
+                    {u.two_factor_started && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleResetTwoFactor(u)}
+                        disabled={isBusy(u.id, "two-factor-reset")}
+                        className="bg-white border-[#E8F5F1] text-[#075E54] hover:bg-[#F0FDF4]"
+                      >
+                        {isBusy(u.id, "two-factor-reset") ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <KeyRound className="mr-1 h-4 w-4" />}
+                        Redefinir autenticador
                       </Button>
                     )}
                     <Button size="sm" variant="outline" onClick={() => openNumbersDialog(u)} className="bg-white border-[#E8F5F1] text-[#075E54] hover:bg-[#F0FDF4]">

@@ -9,6 +9,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { installSecureMetaFetch } from "../_shared/meta-secure-fetch.ts";
 // Toda chamada à Meta sai assinada com o segredo do app (ver _shared/meta-secure-fetch.ts).
 installSecureMetaFetch();
+import { verifyMetaSignature } from "../_shared/meta-webhook-signature.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -156,7 +157,9 @@ Deno.serve(async (req) => {
     const mode = url.searchParams.get("hub.mode");
     const token = url.searchParams.get("hub.verify_token");
     const challenge = url.searchParams.get("hub.challenge");
-    const expected = settings?.meta_verify_token || Deno.env.get("ACESSOR_VERIFY_TOKEN") || "acessor";
+    // Sem token configurado ninguém passa: não existe mais valor padrão conhecido.
+    const expected = String(settings?.meta_verify_token || Deno.env.get("ACESSOR_VERIFY_TOKEN") || "").trim();
+    if (!expected) return new Response("forbidden", { status: 403 });
     if (mode === "subscribe" && token === expected) {
       log("webhook verificado");
       return new Response(challenge ?? "", { status: 200 });
@@ -164,9 +167,22 @@ Deno.serve(async (req) => {
     return new Response("forbidden", { status: 403 });
   }
 
+  // Só a Meta consegue assinar o corpo com o segredo do app; qualquer outra
+  // origem é recusada antes de ler ou gravar qualquer coisa.
+  const rawBody = await req.text();
+  const signed = await verifyMetaSignature(rawBody, req.headers.get("x-hub-signature-256"), [
+    (settings as any)?.meta_app_secret,
+    Deno.env.get("ACESSOR_APP_SECRET"),
+    Deno.env.get("FACEBOOK_APP_SECRET"),
+  ]);
+  if (!signed) {
+    log("assinatura da Meta ausente ou inválida — mensagem recusada");
+    return new Response("forbidden", { status: 403 });
+  }
+
   let body: any;
   try {
-    body = await req.json();
+    body = JSON.parse(rawBody);
   } catch {
     return new Response("bad request", { status: 400 });
   }

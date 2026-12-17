@@ -1,3 +1,4 @@
+import { legacyLock } from "../_shared/legacy-lock.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 
@@ -22,6 +23,8 @@ const generateNSU = () => {
 };
 
 serve(async (req) => {
+  // Módulo antigo fora de uso: só o servidor ou o Admin Central (ver _shared/legacy-lock.ts).
+  { const locked = await legacyLock(req); if (locked) return locked; }
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
@@ -69,7 +72,7 @@ serve(async (req) => {
         log("Checking if user exists in ZAPMRO API", { username: cleanUsername });
         const checkResponse = await fetch(`${ZAPMRO_API_URL}/public/api/users/${cleanUsername}`, {
           headers: {
-            'Authorization': 'Bearer secreta123',
+            'Authorization': `Bearer ${Deno.env.get('ZAPMRO_API_TOKEN') ?? ''}`,
           },
         });
         

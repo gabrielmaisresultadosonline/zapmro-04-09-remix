@@ -149,6 +149,7 @@ import Broadcaster from "@/components/crm/Broadcaster";
 import { SwipeableContactRow } from "@/components/crm/SwipeableContactRow";
 import { ImageEditor } from "@/components/crm/ImageEditor";
 import ModuleManager from "@/components/admin/ModuleManager";
+import { generateWebhookSecret } from "@/lib/webhookSecret";
 import SalesTutorials from "@/components/sales/SalesTutorials";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { EmojiPicker } from "@/components/crm/EmojiPicker";
@@ -4186,7 +4187,8 @@ const CRM = () => {
     if (!newWebhook.name) return;
     setSaving(true);
     try {
-      const token = newWebhook.secret_token || Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+      // Segredo imprevisível (gerador criptográfico), nunca Math.random.
+      const token = newWebhook.secret_token || generateWebhookSecret();
       
       const webhookData = {
         name: newWebhook.name,

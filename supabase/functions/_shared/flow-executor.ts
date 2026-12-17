@@ -1,3 +1,10 @@
+
+
+/** Telefone nos registros do servidor: só os 4 últimos dígitos (dado pessoal). */
+function maskPhone(value: unknown): string {
+  const digits = String(value ?? "").replace(/\D/g, "");
+  return digits.length > 4 ? `***${digits.slice(-4)}` : "***";
+}
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.42.0"
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -184,13 +191,13 @@ export async function executeVisualNode(supabase: any, flow: any, node: any, con
           throw new Error(result.error || "Erro no envio de botões");
         }
 
-        console.log(`[EXECUTOR] Interactive buttons sent successfully to ${waId}`);
+        console.log(`[EXECUTOR] Interactive buttons sent successfully to ${maskPhone(waId)}`);
         await wait(1000); // Give small time for DB propagation if needed
         }
 
         // 2) Envia cada botão de link como mensagem cta_url separada
         for (const linkBtn of linkButtons) {
-          console.log(`[EXECUTOR] Enviando botão de LINK para ${waId}: ${linkBtn.url}`);
+          console.log(`[EXECUTOR] Enviando botão de LINK para ${maskPhone(waId)}: ${linkBtn.url}`);
           const imageUrl = (node.data?.imageUrl || '').toString();
           const videoUrl = (node.data?.videoUrl || '').toString();
           // Se já enviamos os reply buttons com mídia+texto acima, NÃO repetimos
@@ -229,7 +236,7 @@ export async function executeVisualNode(supabase: any, flow: any, node: any, con
         }
       } else if (text) {
 
-        console.log(`[EXECUTOR] Enviando mensagem de texto simples para ${waId}`);
+        console.log(`[EXECUTOR] Enviando mensagem de texto simples para ${maskPhone(waId)}`);
         const { data: settings } = await getSendCredentials(supabase, flow.user_id, contactId);
 
         const body: any = { 
@@ -403,7 +410,7 @@ export async function executeVisualNode(supabase: any, flow: any, node: any, con
     } else if (node.type === 'template') {
       const templateName = node.data?.templateName;
       if (templateName) {
-        console.log(`[EXECUTOR] Enviando template ${templateName} para ${waId}`);
+        console.log(`[EXECUTOR] Enviando template ${templateName} para ${maskPhone(waId)}`);
         const { data: result, error: invokeError } = await supabase.functions.invoke('meta-whatsapp-crm', {
           headers: { 'Authorization': `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''}` },
           body: { action: 'sendTemplate', to: waId, templateName, languageCode: node.data?.language || 'pt_BR', contactId }
@@ -620,14 +627,14 @@ export async function executeVisualNode(supabase: any, flow: any, node: any, con
       const jumpDelay = parseInt(node.data?.delayAfter || '1');
       if (jumpDelay > 0) await wait(jumpDelay * 1000);
 
-      console.log(`[EXECUTOR] JUMP: iniciando fluxo "${targetFlow.name}" no nó ${targetStartNode.id} (${targetStartNode.type}) para ${waId}`);
+      console.log(`[EXECUTOR] JUMP: iniciando fluxo "${targetFlow.name}" no nó ${targetStartNode.id} (${targetStartNode.type}) para ${maskPhone(waId)}`);
       return await executeVisualNode(supabase, targetFlow, targetStartNode, contactId, waId);
     } else if (node.type === 'pix') {
       const pixKey = node.data?.pixKey || "";
       const amount = node.data?.amount || "0.00";
       const description = node.data?.description || "Pagamento PIX";
       
-      console.log(`[EXECUTOR] Gerando cobrança PIX para ${waId}: R$ ${amount}`);
+      console.log(`[EXECUTOR] Gerando cobrança PIX para ${maskPhone(waId)}: R$ ${amount}`);
       
       const pixText = `*COBRANÇA PIX GERADA*\n\n📌 *Item:* ${description}\n💰 *Valor:* R$ ${amount}\n\nAbra o app do seu banco e escolha a opção *PIX Copia e Cola*.\n\n👇 *CÓDIGO ABAIXO:*`;
       
@@ -644,7 +651,7 @@ export async function executeVisualNode(supabase: any, flow: any, node: any, con
         body: { action: 'sendMessage', to: waId, text: pixCode, contactId }
       });
 
-      console.log(`[EXECUTOR] PIX enviado com sucesso para ${waId}`);
+      console.log(`[EXECUTOR] PIX enviado com sucesso para ${maskPhone(waId)}`);
     } else if (node.type === 'copyText') {
       // Texto + PIX copia e cola (mensagem pura, nativa do WhatsApp) OU botão de link (cta_url).
       const bodyText = (node.data?.text || '').toString().trim() || 'Toque no botão abaixo 👇';
@@ -689,7 +696,7 @@ export async function executeVisualNode(supabase: any, flow: any, node: any, con
         }
       }
 
-      console.log(`[EXECUTOR] copyText enviado para ${waId} (kind=${kind})`);
+      console.log(`[EXECUTOR] copyText enviado para ${maskPhone(waId)} (kind=${kind})`);
     } else if (node.type === 'mediaCarousel') {
       const cards = Array.isArray(node.data?.cards) ? node.data.cards : [];
       const headerText = (node.data?.headerText || '').toString().trim();
@@ -793,7 +800,7 @@ export async function executeVisualNode(supabase: any, flow: any, node: any, con
           console.error(`[EXECUTOR] mediaCarousel card ${i} error:`, e?.message || e);
         }
       }
-      console.log(`[EXECUTOR] mediaCarousel enviado com sucesso para ${waId}`);
+      console.log(`[EXECUTOR] mediaCarousel enviado com sucesso para ${maskPhone(waId)}`);
     }
 
     

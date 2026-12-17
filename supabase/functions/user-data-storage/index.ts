@@ -1,3 +1,4 @@
+import { legacyLock } from "../_shared/legacy-lock.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
@@ -83,6 +84,8 @@ const requestSchema = z.object({
 });
 
 serve(async (req) => {
+  // Módulo antigo fora de uso: só o servidor ou o Admin Central (ver _shared/legacy-lock.ts).
+  { const locked = await legacyLock(req); if (locked) return locked; }
   // Handle CORS preflight requests
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -117,7 +120,7 @@ serve(async (req) => {
       .maybeSingle();
 
     if (userError || !user) {
-      console.error("[user-data-storage] User not found:", email);
+      console.error("[user-data-storage] User not found");
       return new Response(
         JSON.stringify({ success: false, error: 'Unauthorized - user not found' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
@@ -126,7 +129,7 @@ serve(async (req) => {
 
     // Verify HMAC-based auth token
     if (!user.password) {
-      console.error("[user-data-storage] User has no password set:", email);
+      console.error("[user-data-storage] User has no password set");
       return new Response(
         JSON.stringify({ success: false, error: 'Unauthorized - invalid account' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
@@ -135,14 +138,14 @@ serve(async (req) => {
 
     const tokenVerification = await verifyHmacToken(auth_token, user.id, user.password);
     if (!tokenVerification.valid) {
-      console.error(`[user-data-storage] Token verification failed for ${email}: ${tokenVerification.reason}`);
+      console.error(`[user-data-storage] Token verification failed: ${tokenVerification.reason}`);
       return new Response(
         JSON.stringify({ success: false, error: `Unauthorized - ${tokenVerification.reason}` }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
       );
     }
 
-    console.log(`[user-data-storage] Auth verified for user: ${email}`);
+    console.log(`[user-data-storage] Auth verified`);
 
     // Verify the username matches the authenticated user (prevent accessing other users' data)
     // Use user ID for storage path to ensure ownership

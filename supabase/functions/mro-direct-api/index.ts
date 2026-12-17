@@ -1,3 +1,4 @@
+import { legacyLock } from "../_shared/legacy-lock.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
@@ -71,6 +72,8 @@ async function resolveInstagramAccount(userToken: string) {
 }
 
 Deno.serve(async (req) => {
+  // Módulo antigo fora de uso: só o servidor ou o Admin Central (ver _shared/legacy-lock.ts).
+  { const locked = await legacyLock(req); if (locked) return locked; }
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }

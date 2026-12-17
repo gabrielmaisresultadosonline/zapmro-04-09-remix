@@ -1,3 +1,4 @@
+import { legacyLock } from "../_shared/legacy-lock.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
@@ -13,6 +14,8 @@ function json(data: unknown, status = 200) {
 }
 
 Deno.serve(async (req) => {
+  // Módulo antigo fora de uso: só o servidor ou o Admin Central (ver _shared/legacy-lock.ts).
+  { const locked = await legacyLock(req); if (locked) return locked; }
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
@@ -49,7 +52,7 @@ Deno.serve(async (req) => {
       });
 
       const tokenData = await tokenRes.json();
-      console.log("[mro-direct-oauth] Token exchange response:", JSON.stringify(tokenData));
+      console.log("[mro-direct-oauth] Token exchange response received:", tokenData?.access_token ? "ok" : "sem token");
 
       if (!tokenRes.ok || tokenData.error_type || tokenData.error_message) {
         throw new Error(tokenData.error_message || "Erro ao trocar código por token");

@@ -1,3 +1,4 @@
+import { legacyLock } from "../_shared/legacy-lock.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import * as bcrypt from "https://deno.land/x/bcrypt@v0.4.1/mod.ts";
@@ -44,6 +45,8 @@ const hashPassword = async (password: string): Promise<string> => {
 };
 
 serve(async (req) => {
+  // Módulo antigo fora de uso: só o servidor ou o Admin Central (ver _shared/legacy-lock.ts).
+  { const locked = await legacyLock(req); if (locked) return locked; }
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
@@ -56,7 +59,7 @@ serve(async (req) => {
 
     const { action, email, password, name, phone, instagram_username, instagram_data } = await req.json();
 
-    console.log(`[promo33-auth] Action: ${action}, Email: ${email}`);
+    console.log(`[promo33-auth] Action: ${action}`);
 
     switch (action) {
       case 'register': {

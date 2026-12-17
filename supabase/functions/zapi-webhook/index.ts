@@ -1,3 +1,4 @@
+import { legacyLock } from "../_shared/legacy-lock.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
@@ -85,6 +86,8 @@ const resolvePhoneFromLid = async (
 };
 
 serve(async (req) => {
+  // Módulo antigo fora de uso: só o servidor ou o Admin Central (ver _shared/legacy-lock.ts).
+  { const locked = await legacyLock(req); if (locked) return locked; }
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
@@ -96,7 +99,7 @@ serve(async (req) => {
     );
 
     const payload = await req.json();
-    console.log('Z-API Webhook received:', JSON.stringify(payload));
+    console.log('Z-API Webhook received');
 
     // Determine event type
     const isMessage = payload.phone && (payload.text || payload.image || payload.audio || payload.document || payload.video || payload.buttonsResponseMessage || payload.listResponseMessage || payload.buttonMessage);

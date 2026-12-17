@@ -42,7 +42,14 @@ serve(async (req) => {
     if (!fullName || !email || !whatsapp || !password || !plan) {
       return json({ error: "Campos obrigatórios faltando" }, 400);
     }
-    if (!email.includes("@")) return json({ error: "Email inválido" }, 400);
+    if ([fullName, email, whatsapp, password, plan].some((v) => typeof v !== "string")) {
+      return json({ error: "Campos inválidos" }, 400);
+    }
+    if (fullName.length > 120 || email.length > 254 || whatsapp.length > 30 || password.length > 128) {
+      return json({ error: "Campos longos demais" }, 400);
+    }
+    if (!/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(email.trim())) return json({ error: "Email inválido" }, 400);
+    if (String(whatsapp).replace(/\D/g, "").length < 10) return json({ error: "WhatsApp inválido" }, 400);
     if (String(password).length < 6) return json({ error: "Senha mínima de 6 caracteres" }, 400);
 
     const selected = PLANS[plan];

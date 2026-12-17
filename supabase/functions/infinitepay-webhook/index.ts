@@ -62,6 +62,32 @@ async function sendMetaPurchaseEvent(email: string, value: number, contentName: 
   }
 }
 
+/**
+ * Confirmação independente do aviso: pergunta à InfinitePay se o pedido está
+ * pago, pelos dois endereços de consulta que ela oferece. Qualquer falha conta
+ * como "não pago".
+ */
+async function confirmPaidAtInfinitePay(orderNsu: string, transactionNsu?: string, slug?: string): Promise<boolean> {
+  const first = await verifyPaymentWithAPI(orderNsu, transactionNsu, slug);
+  if (first.paid) return true;
+  try {
+    const r = await fetch("https://api.checkout.infinitepay.io/payment_check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        handle: INFINITEPAY_HANDLE,
+        order_nsu: orderNsu,
+        ...(transactionNsu && { transaction_nsu: transactionNsu }),
+        ...(slug && { slug }),
+      }),
+    });
+    const d = await r.json().catch(() => ({}));
+    return r.ok && d?.paid === true;
+  } catch (_) {
+    return false;
+  }
+}
+
 // Função para verificar pagamento via API da InfiniPay
 async function verifyPaymentWithAPI(orderNsu: string, transactionNsu?: string, slug?: string): Promise<{ paid: boolean; data?: any }> {
   try {
@@ -170,6 +196,22 @@ serve(async (req) => {
     const capture_method = body.capture_method as string | undefined;
     const receipt_url = body.receipt_url as string | undefined;
     const items = body.items as Array<{ description?: string; name?: string }> | undefined;
+
+    // A InfinitePay não assina o aviso quando não há segredo configurado, então o
+    // conteúdo recebido pode ter sido forjado por qualquer pessoa. Nesse caso só
+    // seguimos se a própria InfinitePay confirmar que este pedido foi pago.
+    if (!verification.signed) {
+      const confirmed = typeof order_nsu === "string" && order_nsu.length > 0 && order_nsu.length <= 100
+        ? await confirmPaidAtInfinitePay(order_nsu, transaction_nsu, invoice_slug)
+        : false;
+      if (!confirmed) {
+        log("Aviso sem assinatura e pagamento não confirmado na InfinitePay — ignorado", { order_nsu });
+        return new Response(
+          JSON.stringify({ success: false, message: "Pagamento não confirmado" }),
+          { status: 400, headers: corsHeaders },
+        );
+      }
+    }
 
     let email: string | null = null;
     let emailWithAffiliate: string | null = null;

@@ -16,16 +16,19 @@ function json(b: unknown, s = 200) {
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   try {
-    const { order_id } = await req.json();
-    if (!order_id) return json({ error: "order_id obrigatório" }, 400);
+    const { order_id } = await req.json().catch(() => ({}));
+    if (typeof order_id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(order_id)) {
+      return json({ error: "order_id inválido" }, 400);
+    }
 
     const supabase = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "");
 
     const { data: order, error } = await supabase
-      .from("crm_sales_orders").select("*").eq("id", order_id).maybeSingle();
+      .from("crm_sales_orders").select("id, status, expires_at, nsu_order").eq("id", order_id).maybeSingle();
     if (error || !order) return json({ error: "Pedido não encontrado" }, 404);
 
-    if (order.status === "approved") return json({ status: "approved", order });
+    // Só a situação do pedido sai daqui: nunca nome, e-mail, telefone ou senha.
+    if (order.status === "approved") return json({ status: "approved" });
 
     // Expire if past expiration
     if (new Date(order.expires_at).getTime() < Date.now()) {
@@ -57,6 +60,7 @@ serve(async (req) => {
 
     return json({ status: "pending" });
   } catch (e) {
-    return json({ error: e instanceof Error ? e.message : String(e) }, 500);
+    console.error("[crm-sales-verify]", e);
+    return json({ error: "Não foi possível verificar o pedido" }, 500);
   }
 });

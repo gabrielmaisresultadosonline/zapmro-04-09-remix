@@ -289,14 +289,26 @@ Deno.serve(async (req: Request) => {
 
   // Chamada do cron/ticker: pega TODAS as campanhas ativas que vencem dentro do
   // orçamento e sem outro worker segurando, e roda cada uma em paralelo.
+  // Só o servidor varre as campanhas de todos; um usuário vê apenas as próprias
+  // e quem não se identifica não recebe nem a contagem da fila.
+  const scanBearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '')
+  let scanUserId: string | null = null
+  if (!scanBearer) return json({ success: false, error: 'Unauthorized' }, 401)
+  if (scanBearer !== serviceRoleKey) {
+    const { data: scanAuth, error: scanAuthError } = await admin.auth.getUser(scanBearer)
+    if (scanAuthError || !scanAuth.user) return json({ success: false, error: 'Unauthorized' }, 401)
+    scanUserId = scanAuth.user.id
+  }
   const nowIso = new Date().toISOString()
   const horizon = new Date(Date.now() + LOOP_BUDGET_MS).toISOString()
-  const { data: active } = await admin.from('crm_broadcasts')
+  let scan = admin.from('crm_broadcasts')
     .select('id, next_run_at, worker_lease_until')
     .in('status', ['pending', 'running'])
     .or(`next_run_at.is.null,next_run_at.lte.${horizon}`)
     .or(`worker_lease_until.is.null,worker_lease_until.lt.${nowIso}`)
     .limit(50)
+  if (scanUserId) scan = scan.eq('user_id', scanUserId)
+  const { data: active } = await scan
   const ids = (active || []).map((row) => String(row.id))
   if (ids.length === 0) return json({ success: true, processed: 0 })
   const results = await Promise.all(ids.map((id) => runCampaign(id, crypto.randomUUID()).catch((e) => {

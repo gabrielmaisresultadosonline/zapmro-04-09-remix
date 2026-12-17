@@ -1,3 +1,4 @@
+import { legacyLock } from "../_shared/legacy-lock.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
@@ -55,6 +56,8 @@ const safeJson = async (response: Response) => {
 };
 
 serve(async (req) => {
+  // Módulo antigo fora de uso: só o servidor ou o Admin Central (ver _shared/legacy-lock.ts).
+  { const locked = await legacyLock(req); if (locked) return locked; }
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
@@ -136,7 +139,7 @@ serve(async (req) => {
           if (!isRealPhone(c.phone)) {
             const { error } = await supabase.from("zapi_contacts").delete().eq("id", c.id);
             if (!error) removed.push(c.phone);
-            else console.error("Delete error:", c.phone, error);
+            else console.error("Delete error:", error);
           } else {
             const normalized = normalizeBrazilianPhone(c.phone);
             if (normalized !== c.phone) {
@@ -651,7 +654,7 @@ serve(async (req) => {
           syncApiPhone = `55${ddd}9${subscriber}`;
         }
 
-        console.log(`[sync-messages] phone=${phone} apiPhone=${syncApiPhone}`);
+        console.log(`[sync-messages] phone=***${String(phone || '').slice(-4)}`);
         const { payload } = await callZapi(`/chat-messages/${syncApiPhone}`);
         let msgList = Array.isArray(payload) ? payload : (payload?.messages || payload?.data || []);
         console.log(`[sync-messages] got ${Array.isArray(msgList) ? msgList.length : 0} messages from Z-API`);
@@ -1274,9 +1277,7 @@ serve(async (req) => {
             (lastMsg?.metadata as any)?.selectedButtonText ||
             "";
 
-          console.log("[Resume] Matching button response:", JSON.stringify({
-            responseText, selectedButtonId, selectedDisplayText, buttonOptions
-          }));
+          console.log("[Resume] Matching button response:", buttonOptions.length, "options");
 
           let matchedActionIndex = -1;
           for (let bi = 0; bi < buttonOptions.length; bi++) {

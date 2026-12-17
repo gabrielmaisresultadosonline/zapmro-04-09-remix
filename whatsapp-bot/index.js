@@ -403,10 +403,10 @@ async function processPending() {
       }
 
       await callBackend('botUpdateMessage', { message_id: msg.id, status: 'sent' });
-      console.log(`✉️ Enviado para ${msg.phone} (${msg.message_type || 'text'})`);
+      console.log(`✉️ Enviado para ***${String(msg.phone || '').slice(-4)} (${msg.message_type || 'text'})`);
       await new Promise((r) => setTimeout(r, 2000 + Math.random() * 3000));
     } catch (err) {
-      console.error(`❌ Erro enviando para ${msg.phone}:`, err.message);
+      console.error(`❌ Erro enviando para ***${String(msg.phone || '').slice(-4)}:`, err.message);
       await callBackend('botUpdateMessage', { message_id: msg.id, status: 'failed', error_message: err.message?.slice(0, 500) });
     }
   }

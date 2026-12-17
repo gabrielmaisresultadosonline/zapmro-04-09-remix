@@ -1,5 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { adminCentralSecret } from '../_shared/admin-central-auth.ts';
+import { bearerToken, isOperatorRequest } from '../_shared/legacy-lock.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -20,6 +22,37 @@ serve(async (req) => {
     const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
 
     const { action, data, platform, isBackup } = await req.json();
+
+    // Ler os módulos é público (conteúdo exibido aos clientes); gravar é só do
+    // administrador: servidor, Admin Central ou usuário super_admin do CRM.
+    if (action === 'save' || action === 'save-call-settings') {
+      let allowed = await isOperatorRequest(req.headers, {
+        serviceRoleKey: supabaseServiceKey,
+        admin: adminCentralSecret(),
+      });
+      const token = bearerToken(req.headers);
+      if (!allowed && token) {
+        const { data: authData } = await supabaseAdmin.auth.getUser(token);
+        const uid = authData?.user?.id;
+        if (uid) {
+          const { data: profile } = await supabaseAdmin
+            .from('crm_profiles').select('role').eq('user_id', uid).maybeSingle();
+          allowed = profile?.role === 'super_admin';
+        }
+      }
+      if (!allowed) {
+        return new Response(
+          JSON.stringify({ success: false, error: 'Não autorizado' }),
+          { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+      if (!data || typeof data !== 'object' || JSON.stringify(data).length > 5_000_000) {
+        return new Response(
+          JSON.stringify({ success: false, error: 'Dados inválidos' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+    }
     
     // Modules data is stored as separate files per platform
     // MRO uses the original path for backward compatibility

@@ -99,7 +99,7 @@ export async function verifyInfinitePayWebhook(
   corsHeaders: Record<string, string>,
   functionName: string
 ): Promise<
-  | { verified: true; body: Record<string, unknown>; rawBody: string }
+  | { verified: true; signed: boolean; body: Record<string, unknown>; rawBody: string }
   | { verified: false; response: Response }
 > {
   const webhookSecret = Deno.env.get("INFINITEPAY_WEBHOOK_SECRET");
@@ -115,7 +115,9 @@ export async function verifyInfinitePayWebhook(
     
     try {
       const body = JSON.parse(rawBody) as Record<string, unknown>;
-      return { verified: true, body, rawBody };
+      // signed=false: o conteúdo NÃO é confiável. Quem chama precisa confirmar o
+      // pagamento direto na InfinitePay antes de aprovar qualquer pedido.
+      return { verified: true, signed: false, body, rawBody };
     } catch (_error) {
       return {
         verified: false,
@@ -163,7 +165,7 @@ export async function verifyInfinitePayWebhook(
   try {
     const body = JSON.parse(rawBody) as Record<string, unknown>;
     console.log(`[${functionName}] Webhook signature verified successfully`);
-    return { verified: true, body, rawBody };
+    return { verified: true, signed: true, body, rawBody };
   } catch (_error) {
     return {
       verified: false,

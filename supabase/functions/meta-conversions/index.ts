@@ -7,6 +7,14 @@ const corsHeaders = {
 
 const DEFAULT_PIXEL_ID = '569414052132145';
 const META_API_VERSION = 'v18.0';
+// Pixels do próprio negócio (página de vendas e CRM). Outros só entram pela
+// variável META_ALLOWED_PIXEL_IDS no servidor, separados por vírgula.
+const BUILT_IN_PIXEL_IDS = [DEFAULT_PIXEL_ID, '1009304915232936'];
+
+function allowedPixelIds(): Set<string> {
+  const extra = (Deno.env.get('META_ALLOWED_PIXEL_IDS') ?? '').split(',').map((v) => v.trim()).filter((v) => /^\d{5,25}$/.test(v));
+  return new Set([...BUILT_IN_PIXEL_IDS, ...extra]);
+}
 
 interface ConversionEvent {
   event_name: string;
@@ -65,7 +73,20 @@ serve(async (req) => {
 
   try {
     const body: RequestBody = await req.json();
-    const requestedPixel = body.pixel_id || DEFAULT_PIXEL_ID;
+    const requestedPixel = String(body.pixel_id || DEFAULT_PIXEL_ID).trim();
+    // O destino nunca é escolhido por quem chama: só os pixels do próprio negócio.
+    if (!allowedPixelIds().has(requestedPixel)) {
+      return new Response(
+        JSON.stringify({ success: false, error: 'Pixel não autorizado' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+    if (typeof body.event_name !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,49}$/.test(body.event_name)) {
+      return new Response(
+        JSON.stringify({ success: false, error: 'Evento inválido' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
     // O pixel do ZapMRO (/vendas e cadastro do CRM) tem token próprio.
     const accessToken = (requestedPixel === DEFAULT_PIXEL_ID ? Deno.env.get('ZAPMRO_PIXEL_TOKEN') : undefined)
       || Deno.env.get('META_CONVERSIONS_API_TOKEN');
@@ -124,7 +145,7 @@ serve(async (req) => {
     }
 
     // Send to Meta Conversions API
-    const activePixelId = body.pixel_id || DEFAULT_PIXEL_ID;
+    const activePixelId = requestedPixel;
     const metaUrl = `https://graph.facebook.com/${META_API_VERSION}/${activePixelId}/events`;
     
     const metaPayload: Record<string, any> = {
@@ -138,7 +159,8 @@ serve(async (req) => {
       console.log('[META-CONVERSIONS] Using test_event_code:', body.test_event_code);
     }
 
-    console.log('[META-CONVERSIONS] Sending to Meta API:', JSON.stringify(metaPayload, null, 2));
+    // Nunca registrar o payload: ele contém o token de acesso e dados do visitante.
+    console.log('[META-CONVERSIONS] Sending to Meta API:', activePixelId, event.event_name);
 
     const metaResponse = await fetch(metaUrl, {
       method: 'POST',

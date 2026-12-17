@@ -647,6 +647,7 @@ export default function AdminCentral() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
+  const [registrationSearch, setRegistrationSearch] = useState("");
   const [usersListOpen, setUsersListOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [forcingPasswordReset, setForcingPasswordReset] = useState(false);
@@ -1196,6 +1197,11 @@ export default function AdminCentral() {
     );
   });
 
+  const registrationUsers = users.filter((u) =>
+    [u.full_name, u.email, u.whatsapp_profile_number].some((value) =>
+      value?.toLowerCase().includes(registrationSearch.trim().toLowerCase())
+    )
+  );
   const connectedCount = users.filter((u) => u.connected).length;
   const disconnectedCount = users.length - connectedCount;
   const connectionRate = users.length > 0 ? Math.round((connectedCount / users.length) * 100) : 0;
@@ -1235,6 +1241,7 @@ export default function AdminCentral() {
         <Tabs defaultValue="users" className="w-full">
           <TabsList className="bg-white border border-[#E8F5F1] shadow-sm flex flex-wrap h-auto gap-1">
             <TabsTrigger value="users" className="data-[state=active]:bg-[#25D366] data-[state=active]:text-white">Cadastros & Números</TabsTrigger>
+            <TabsTrigger value="registration-phones" className="data-[state=active]:bg-[#25D366] data-[state=active]:text-white">Telefones do cadastro</TabsTrigger>
             <TabsTrigger value="flow-copy" className="data-[state=active]:bg-[#25D366] data-[state=active]:text-white gap-1.5"><Copy className="h-3.5 w-3.5" /> Copiar fluxos</TabsTrigger>
             <TabsTrigger value="online" className="data-[state=active]:bg-[#25D366] data-[state=active]:text-white">Conectados agora</TabsTrigger>
             <TabsTrigger value="trials" className="data-[state=active]:bg-[#25D366] data-[state=active]:text-white">Testes & Acessos</TabsTrigger>
@@ -1249,6 +1256,39 @@ export default function AdminCentral() {
               <Database className="h-3.5 w-3.5" /> Migração
             </TabsTrigger>
           </TabsList>
+
+          <TabsContent value="registration-phones" className="space-y-4 mt-4">
+            <Card className="p-4 bg-white border-[#E8F5F1] space-y-3">
+              <h2 className="text-lg font-semibold">Telefones do cadastro inicial</h2>
+              <p className="text-sm text-[#128C7E]">Número informado pela pessoa ao se cadastrar, não o WhatsApp conectado à plataforma. Todos os cadastros aparecem abaixo, um por linha.</p>
+              <Label htmlFor="registration-phone-search">Buscar cadastro por nome, e-mail ou telefone</Label>
+              <Input id="registration-phone-search" value={registrationSearch} onChange={(e) => setRegistrationSearch(e.target.value)} placeholder="Buscar cadastro..." className="bg-[#F0FDF4] border-[#E8F5F1]" />
+            </Card>
+            {loading ? (
+              <p role="status" className="p-4">Carregando telefones dos cadastros…</p>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-sm">{registrationUsers.length} cadastro(s)</p>
+                <ul aria-label="Telefones do cadastro inicial" className="space-y-2">
+                  {registrationUsers.map((u) => (
+                    <li key={u.id} className="rounded-lg border border-[#E8F5F1] bg-white p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold break-words">{u.full_name || u.email}</p>
+                        <p className="text-sm break-all select-all text-[#128C7E]">{u.email}</p>
+                      </div>
+                      <div className="sm:text-right shrink-0">
+                        <p className="text-xs text-[#128C7E]">WhatsApp informado no cadastro</p>
+                        <p className="font-semibold select-all">{u.whatsapp_profile_number || "Não informado no cadastro"}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                {registrationUsers.length === 0 && (
+                  <p className="p-4">Nenhum cadastro encontrado.</p>
+                )}
+              </div>
+            )}
+          </TabsContent>
 
           <TabsContent value="users" className="space-y-4 mt-4">
         {!loading && users.length > 0 && (
@@ -1389,8 +1429,8 @@ export default function AdminCentral() {
                       {u.meta_display_phone_number && (
                         <span>📱 WA: {u.meta_display_phone_number}</span>
                       )}
-                      {u.whatsapp_profile_number && !u.meta_display_phone_number && (
-                        <span>📱 {u.whatsapp_profile_number}</span>
+                      {u.whatsapp_profile_number && (
+                        <span>📱 Cadastro: {u.whatsapp_profile_number}</span>
                       )}
                       <span>Cadastro: {new Date(u.created_at).toLocaleDateString("pt-BR")}</span>
                       {u.last_sign_in_at && (

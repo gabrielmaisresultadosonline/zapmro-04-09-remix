@@ -17,7 +17,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const ADMIN_PASSWORD = "Ga145523@";
+import { ADMIN_NOT_CONFIGURED_MESSAGE, isAdminCentralConfigured, verifyAdminCentral, verifyAdminCentralPassword } from "../_shared/admin-central-auth.ts";
 
 /** Tabelas liberadas para exportação (evita uso indevido da função). */
 const ALLOWED_TABLES = new Set<string>([
@@ -78,7 +78,7 @@ serve(async (req) => {
     const limit = Math.min(Number((body as any).limit ?? 500), 2000);
     const orderBy = String((body as any).orderBy ?? "id");
 
-    if (adminPassword !== ADMIN_PASSWORD) return json({ error: "não autorizado" }, 401);
+    if (!(await verifyAdminCentralPassword(adminPassword))) return json({ error: "não autorizado" }, 401);
     if (!ALLOWED_TABLES.has(table)) return json({ error: `tabela não liberada: ${table}` }, 400);
     if (!Number.isFinite(offset) || offset < 0) return json({ error: "offset inválido" }, 400);
 

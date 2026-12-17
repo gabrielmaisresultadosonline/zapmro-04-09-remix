@@ -1,5 +1,6 @@
 import { isOnboardingVideoSlot, onboardingVideoKey } from "../_shared/onboarding-videos.ts";
 import { clearCommercialAccessCache, isFreeTrialEnabled } from "../_shared/plan-access.ts";
+import { ADMIN_NOT_CONFIGURED_MESSAGE, isAdminCentralConfigured, verifyAdminCentral, verifyAdminCentralPassword } from "../_shared/admin-central-auth.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import {
@@ -13,8 +14,6 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-id, x-admin-session",
 };
 
-const ADMIN_EMAIL = "mro@gmail.com";
-const ADMIN_PASSWORD = "Ga145523@";
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -48,10 +47,10 @@ serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const { action, adminEmail, adminPassword } = body as any;
 
-    if (
-      (adminEmail || "").toString().trim().toLowerCase() !== ADMIN_EMAIL ||
-      (adminPassword || "").toString() !== ADMIN_PASSWORD
-    ) {
+    if (!isAdminCentralConfigured()) {
+      return json({ success: false, error: ADMIN_NOT_CONFIGURED_MESSAGE }, 401);
+    }
+    if (!(await verifyAdminCentral(adminEmail, adminPassword))) {
       return json({ success: false, error: "Credenciais inválidas" }, 401);
     }
 

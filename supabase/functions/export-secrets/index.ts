@@ -60,8 +60,7 @@ function json(payload: unknown, status = 200) {
   });
 }
 
-const ADMIN_EMAIL = "mro@gmail.com";
-const ADMIN_PASSWORD = "Ga145523@";
+import { ADMIN_NOT_CONFIGURED_MESSAGE, isAdminCentralConfigured, verifyAdminCentral, verifyAdminCentralPassword } from "../_shared/admin-central-auth.ts";
 
 /** Valores injetados pela plataforma que não representam credenciais reais. */
 function isUsable(value: string | undefined): value is string {
@@ -98,7 +97,7 @@ Deno.serve(async (req) => {
 
     const email = String(body.adminEmail ?? "").trim().toLowerCase();
     const password = String(body.adminPassword ?? "");
-    if (email !== ADMIN_EMAIL || password !== ADMIN_PASSWORD) {
+    if (!(await verifyAdminCentral(email, password))) {
       return json({ error: "Credenciais administrativas inválidas" }, 401);
     }
 

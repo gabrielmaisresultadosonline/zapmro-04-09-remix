@@ -32,7 +32,7 @@ command -v psql >/dev/null 2>&1 || { apt-get update -qq && apt-get install -y -q
 # --- origem (nuvem) ----------------------------------------------------------
 CLOUD_URL="${CLOUD_URL:-https://aossudsganqiapcoqthe.supabase.co}"
 CLOUD_ANON="${CLOUD_ANON:-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFvc3N1ZHNnYW5xaWFwY29xdGhlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg2NjUyOTQsImV4cCI6MjA5NDI0MTI5NH0.iXRkC4lymM_vVOYI1Q2AfrXBxRa-9gTIpMX6jGVnCgQ}"
-ADMIN_PASSWORD="${ADMIN_PASSWORD:-Ga145523@}"
+ADMIN_PASSWORD="${ADMIN_PASSWORD:?informe a senha do Admin Central: ADMIN_PASSWORD=... antes do comando}"
 FN="$CLOUD_URL/functions/v1/exportar-tabela-vps"
 
 PAGE="${PAGE:-500}"

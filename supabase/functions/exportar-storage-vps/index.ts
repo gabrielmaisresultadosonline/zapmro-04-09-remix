@@ -14,7 +14,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const ADMIN_PASSWORD = "Ga145523@";
+import { ADMIN_NOT_CONFIGURED_MESSAGE, isAdminCentralConfigured, verifyAdminCentral, verifyAdminCentralPassword } from "../_shared/admin-central-auth.ts";
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -29,7 +29,7 @@ serve(async (req) => {
   try {
     const body = await req.json().catch(() => ({} as Record<string, unknown>));
     const adminPassword = String((body as any).adminPassword ?? "");
-    if (adminPassword !== ADMIN_PASSWORD) return json({ error: "não autorizado" }, 401);
+    if (!(await verifyAdminCentralPassword(adminPassword))) return json({ error: "não autorizado" }, 401);
 
     const action = String((body as any).action ?? "buckets");
     const supabase = createClient(

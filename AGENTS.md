@@ -40,3 +40,4 @@
 - Orphan-scan lists under /tmp/zapmro-orfaos-* are deleted when automatic cleanup ends and swept daily after 24h; the 10-minute storage cron rescans the disk at most hourly, so maintenance never fills /tmp or burns CPU.
 - Homepage video uses signed MP4 uploads to assets and public telemetry through sales-home-analytics; visitor regions and aggregates are service-role-only, raw IPs are never stored, and progress is monotonic per anonymous browser visitor.
 - Template broadcast scheduling only sets crm_broadcasts.next_run_at in the future; the existing cloud worker/claim already waits for it, so no browser is needed and resume keeps a still-future schedule.
+- Admin Central and every admin-only function authenticate only through _shared/admin-central-auth.ts against a server-side SHA-256 hash (ADMIN_CENTRAL_PASSWORD_SHA256, set by deploy/trocar-senha-admin.sh); no credential or hash lives in the repo or browser bundle, and a missing hash denies everyone.

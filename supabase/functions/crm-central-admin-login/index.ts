@@ -1,4 +1,6 @@
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { ADMIN_NOT_CONFIGURED_MESSAGE, isAdminCentralConfigured, verifyAdminCentral, verifyAdminCentralPassword } from "../_shared/admin-central-auth.ts";
+
 
 type LoginBody = {
   adminEmail?: unknown;
@@ -38,12 +40,11 @@ Deno.serve(async (req) => {
       return json({ success: false, error: "Credenciais inválidas" }, 401);
     }
 
-    const expectedEmail = (Deno.env.get("ADMIN_CENTRAL_EMAIL") || "mro@gmail.com")
-      .trim()
-      .toLowerCase();
-    const expectedPassword = Deno.env.get("ADMIN_CENTRAL_PASSWORD") || "Ga145523@";
+    if (!isAdminCentralConfigured()) {
+      return json({ success: false, error: ADMIN_NOT_CONFIGURED_MESSAGE }, 401);
+    }
 
-    if (email !== expectedEmail || password !== expectedPassword) {
+    if (!(await verifyAdminCentral(email, password))) {
       return json({ success: false, error: "Credenciais inválidas" }, 401);
     }
 

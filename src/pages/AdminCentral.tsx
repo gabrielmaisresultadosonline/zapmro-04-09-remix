@@ -102,75 +102,23 @@ const STORAGE_KEY = "admincentral_creds_v1";
 
 
 
-/**
- * Credenciais do Admin Central.
- *
- * O login é validado localmente (SHA-256) para nunca depender de uma Edge
- * Function remota — era isso que causava o carregamento infinito. O acesso real
- * aos dados continua protegido no servidor: toda ação reenvia as credenciais
- * para a função, que valida antes de tocar no banco.
- */
-const ADMIN_EMAIL_FALLBACK = "mro@gmail.com";
-const ADMIN_PASSWORD_SHA256_FALLBACK =
-  "e800958c05300aa6f60f0eff21813a641bfdf39dcd21fbbbd594e4fde8a1d344";
-
-const ADMIN_EMAIL = (
-  (import.meta.env.VITE_ADMIN_CENTRAL_EMAIL as string | undefined) || ADMIN_EMAIL_FALLBACK
-)
-  .trim()
-  .toLowerCase();
-
-const ADMIN_PASSWORD_SHA256 = (
-  (import.meta.env.VITE_ADMIN_CENTRAL_PASSWORD_SHA256 as string | undefined) ||
-  ADMIN_PASSWORD_SHA256_FALLBACK
-)
-  .trim()
-  .toLowerCase();
-
-async function sha256Hex(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-  return Array.from(new Uint8Array(digest))
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
-}
-
 type AdminLoginResult = { success: boolean; error?: string };
 
 /**
- * Login local: nunca depende da rede, portanto nunca pode "esgotar o tempo".
+ * Porquê: a conferência da senha acontecia no navegador, com a senha embutida
+ * no código — qualquer visitante podia lê-la. Agora só o servidor confere, e a
+ * chamada tem tempo limite (adminRead), então nunca fica carregando para sempre.
  */
 async function invokeAdminLogin(email: string, password: string): Promise<AdminLoginResult> {
   const normalizedEmail = email.trim().toLowerCase();
-
   if (!normalizedEmail || !password) {
     return { success: false, error: "Informe e-mail e senha" };
   }
-
-  if (normalizedEmail !== ADMIN_EMAIL) {
-    return { success: false, error: "Credenciais inválidas" };
-  }
-
   try {
-    const digest = await sha256Hex(password);
-    if (digest !== ADMIN_PASSWORD_SHA256) {
-      return { success: false, error: "Credenciais inválidas" };
-    }
+    await adminRead("login", { email: normalizedEmail, password }, {}, { fn: "crm-central-admin-login" });
     return { success: true };
-  } catch (error) {
-    // crypto.subtle exige contexto seguro (https ou localhost). Em HTTP puro
-    // ele não existe — nesse caso validamos no servidor (função leve dedicada).
-    console.warn("[AdminCentral] crypto.subtle indisponível, validando no servidor:", error);
-    try {
-      const data = await adminCall(
-        "login",
-        { email: normalizedEmail, password },
-        {},
-        { fn: "crm-central-admin-login", timeoutMs: 10000 }
-      );
-      return { success: Boolean(data?.success), error: data?.error };
-    } catch (serverError) {
-      return { success: false, error: adminErrorMessage(serverError, "Falha no login") };
-    }
+  } catch (err) {
+    return { success: false, error: adminErrorMessage(err, "Credenciais inválidas") };
   }
 }
 

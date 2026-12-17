@@ -1,11 +1,13 @@
 // ============================================================
 // /acessor — API administrativa
-// Login próprio (mro@gmail.com / senha por env), estatísticas,
+// Login próprio (credencial do Admin Central, só no servidor), estatísticas,
 // cadastros, ativação de clientes, configuração da OpenAI e do
 // WhatsApp Cloud API (com ou sem coexistência).
 // Nada aqui toca no CRM existente.
 // ============================================================
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+import { adminCentralSecret, isAdminCentralConfigured, verifyAdminCentral } from "../_shared/admin-central-auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -14,8 +16,8 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const ADMIN_EMAIL = (Deno.env.get("ACESSOR_ADMIN_EMAIL") || "mro@gmail.com").trim().toLowerCase();
-const ADMIN_PASSWORD = Deno.env.get("ACESSOR_ADMIN_PASSWORD") || "Ga145523@";
+// Mesma credencial do Admin Central: só existe no servidor, nunca no código.
+const signingSecret = () => { const s = adminCentralSecret(); return s.passwordSha256 + s.email; };
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 
 const admin = createClient(
@@ -35,7 +37,7 @@ function json(body: unknown, status = 200) {
 async function sign(expiresAt: number): Promise<string> {
   const key = await crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(ADMIN_PASSWORD + ADMIN_EMAIL),
+    new TextEncoder().encode(signingSecret()),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"],
@@ -46,7 +48,7 @@ async function sign(expiresAt: number): Promise<string> {
 }
 
 async function verifyToken(token: string | null): Promise<boolean> {
-  if (!token || !token.includes(".")) return false;
+  if (!isAdminCentralConfigured() || !token || !token.includes(".")) return false;
   const [expiresRaw] = token.split(".");
   const expiresAt = Number(expiresRaw);
   if (!Number.isFinite(expiresAt) || expiresAt < Date.now()) return false;
@@ -72,7 +74,7 @@ Deno.serve(async (req) => {
   if (action === "login") {
     const email = String(payload.email ?? "").trim().toLowerCase();
     const password = String(payload.password ?? "");
-    if (email !== ADMIN_EMAIL || password !== ADMIN_PASSWORD) {
+    if (!(await verifyAdminCentral(email, password))) {
       return json({ success: false, error: "Credenciais inválidas" }, 401);
     }
     return json({ success: true, token: await sign(Date.now() + TOKEN_TTL_MS) });

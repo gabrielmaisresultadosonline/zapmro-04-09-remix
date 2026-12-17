@@ -806,23 +806,13 @@ export const isAdminLoggedIn = (): boolean => {
 // Verify admin - alias for isAdminLoggedIn
 export const verifyAdmin = isAdminLoggedIn;
 
-// Admin credentials - stored securely
-const ADMIN_EMAIL = 'MRO@GMAIL.COM';
-const ADMIN_PASSWORD = 'Ga145523@';
+// Porquê: senha no código do navegador é pública. Este login local foi
+// desativado; o acesso administrativo é validado só no servidor.
 
 // Login admin - validates credentials
 export const loginAdmin = async (email: string, password: string): Promise<{ success: boolean; error?: string }> => {
   try {
-    // Check admin credentials
-    if (email.toUpperCase() === ADMIN_EMAIL.toUpperCase() && password === ADMIN_PASSWORD) {
-      // Store admin session in localStorage
-      localStorage.setItem('mro_admin_session', JSON.stringify({
-        email: ADMIN_EMAIL,
-        loginAt: new Date().toISOString()
-      }));
-      return { success: true };
-    }
-
+    void email; void password;
     return { success: false, error: 'Credenciais inválidas' };
   } catch (error) {
     console.error('Admin login error:', error);

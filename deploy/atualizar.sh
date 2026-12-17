@@ -161,6 +161,9 @@ for k in FACEBOOK_APP_ID FACEBOOK_APP_SECRET META_WEBHOOK_VERIFY_TOKEN; do
   grep -qE "^${k}=.+" "$STACK/secrets.env" || faltando="$faltando $k"
 done
 [ -z "$faltando" ] || printf '\033[33m  ATENCAO: chaves do WhatsApp em branco em secrets.env:%s\033[0m\n' "$faltando"
+# Sem senha definida no servidor o /admincentral fica fechado para todos.
+grep -qE '^ADMIN_CENTRAL_PASSWORD_SHA256=[0-9a-f]{64}$' "$STACK/secrets.env" \
+  || printf '\033[31m  ATENCAO: /admincentral BLOQUEADO — defina a senha com: sudo bash deploy/trocar-senha-admin.sh\033[0m\n'
 
 # ------------------------------------------------------------- 4) subir stack -
 sec "4/9 Subindo a stack PostgreSQL"

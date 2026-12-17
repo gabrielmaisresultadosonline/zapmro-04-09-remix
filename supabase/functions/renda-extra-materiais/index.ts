@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { ADMIN_NOT_CONFIGURED_MESSAGE, isAdminCentralConfigured, verifyAdminCentral, verifyAdminCentralPassword } from "../_shared/admin-central-auth.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -33,7 +34,7 @@ serve(async (req) => {
     }
 
     // Admin actions require auth
-    if (email !== 'mro@gmail.com' || password !== 'Ga145523@') {
+    if (!(await verifyAdminCentral(email, password))) {
       return new Response(JSON.stringify({ success: false, error: 'Credenciais inválidas' }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401,
       });

@@ -8,7 +8,8 @@
 - [x] Criar no AdminCentral uma ação confirmada para exigir nova senha em todos os cadastros existentes e encerrar sessões antigas.
 - [x] Bloquear o CRM com troca validada no servidor, preservando contas, conexões, conversas e workers internos.
 - [x] Trocar a senha somente pelo link enviado ao e-mail do cadastro, invalidando a senha antiga e permitindo pedir novo link na tela de entrada.
-- [ ] Aplicar as migrações 155 e 156 e validar o envio real dos e-mails na VPS: depende da atualização externa e do servidor de e-mail.
+- [x] Mostrar no AdminCentral quem tem troca pendente e permitir reenvio geral ou individual somente a esses cadastros, inclusive após envio anterior sem recebimento.
+- [ ] Aplicar as migrações 155 e 156 e validar o envio e os reenvios reais na VPS: depende da atualização externa e do servidor de e-mail.
 
 - [x] Desativar o teste grátis por padrão, com interruptor persistente no AdminCentral e regra única no site, cadastro, CRM e servidor.
 - [x] Permitir cadastro e conexão sem plano; exigir compra ou liberação do suporte para usar um WhatsApp conectado enquanto o teste estiver desativado.

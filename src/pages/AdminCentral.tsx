@@ -73,6 +73,10 @@ type AdminUser = {
   access_locked?: boolean;
   access_lock_reason?: string | null;
   access_locked_at?: string | null;
+  password_reset_pending?: boolean;
+  password_reset_requested_at?: string | null;
+  password_reset_email_sent_at?: string | null;
+  password_reset_email_last_error?: string | null;
   meta_display_phone_number: string | null;
   meta_verified_name: string | null;
   meta_phone_number_id: string | null;
@@ -768,14 +772,15 @@ export default function AdminCentral() {
       }
       const notSent = (last.remaining ?? 0) + (last.exhausted ?? 0);
       if (notSent > 0) {
-        toast.warning(`${totalSent} e-mails enviados; ${notSent} ainda não saíram${last.lastError ? ` (${last.lastError})` : ""}. Clique em "Reenviar e-mails de troca" mais tarde. Esses clientes também podem pedir o link na tela de entrada.`);
+        toast.warning(`${totalSent} e-mails enviados; ${notSent} ainda não saíram${last.lastError ? ` (${last.lastError})` : ""}. Clique em "Reenviar para quem não trocou" mais tarde. Esses clientes também podem pedir o link na tela de entrada.`);
       } else if (totalSent > 0) {
         toast.success(`Link de troca de senha enviado para ${totalSent} e-mails.`);
       } else {
-        toast.success("Nenhum e-mail de troca pendente.");
+        toast.success("Nenhum e-mail de troca pendente. Quem já concluiu não recebe reenvio.");
       }
+      await loadUsers();
     } catch (err) {
-      toast.error(`O envio parou depois de ${totalSent} e-mails. Clique em "Reenviar e-mails de troca" para continuar.`);
+      toast.error(`O envio parou depois de ${totalSent} e-mails. Clique em "Reenviar para quem não trocou" para continuar.`);
       console.error("[admincentral] envio de e-mails de troca", err);
     } finally {
       setPasswordEmailProgress("");
@@ -820,6 +825,27 @@ export default function AdminCentral() {
     }
   }
 
+  async function handleResendPasswordReset(user: AdminUser) {
+    if (!creds || !user.password_reset_pending || isBusy(user.id, "password-reset-resend")) return;
+    setBusyFlag(user.id, "password-reset-resend", true);
+    try {
+      const data = await adminCall<{ sentAt?: string }>(
+        "resend_password_reset_email", creds, { userId: user.id }, { timeoutMs: ADMIN_TIMEOUTS.export },
+      );
+      setUsers((previous) => previous.map((item) => item.id === user.id ? {
+        ...item,
+        password_reset_email_sent_at: data.sentAt || new Date().toISOString(),
+        password_reset_email_last_error: null,
+      } : item));
+      toast.success(`Novo link enviado para ${user.email}.`);
+    } catch (err) {
+      if ((err as any)?.status === 409) await loadUsers();
+      reportError(err, "Não foi possível reenviar o link");
+    } finally {
+      setBusyFlag(user.id, "password-reset-resend", false);
+    }
+  }
+
   function logout() {
     sessionStorage.removeItem(STORAGE_KEY);
     setCreds(null);
@@ -838,9 +864,10 @@ export default function AdminCentral() {
     loadingRef.current = true;
     setLoading(true);
     try {
-      const data = await adminRead<{ users?: AdminUser[]; debug?: string[]; numbers_error?: string | null }>("list_users", creds);
+      const data = await adminRead<{ users?: AdminUser[]; debug?: string[]; numbers_error?: string | null; password_reset_error?: string | null }>("list_users", creds);
       console.info("[AdminCentral] list_users:", data.debug);
       if (data.numbers_error) toast.error(`Falha ao ler números: ${data.numbers_error}`);
+      if (data.password_reset_error) toast.error(data.password_reset_error);
       if (!mountedRef.current) return;
       setUsers(data.users || []);
     } catch (err) {
@@ -1227,7 +1254,7 @@ export default function AdminCentral() {
             </Button>
             <Button variant="outline" size="sm" onClick={handleResendPasswordEmails} disabled={forcingPasswordReset || loading} className="bg-white border-red-200 text-red-700 hover:bg-red-50">
               <Mail className="h-4 w-4 mr-2" />
-              Reenviar e-mails de troca
+              Reenviar para quem não trocou
             </Button>
             <Button variant="outline" size="sm" onClick={() => loadUsers()} disabled={loading} className="bg-white border-[#E8F5F1] text-[#075E54] hover:bg-[#F0FDF4]">
               <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
@@ -1403,6 +1430,11 @@ export default function AdminCentral() {
                         </Badge>
                       )}
                       {u.role === "super_admin" && <Badge className="bg-[#075E54] text-white hover:bg-[#075E54]">super_admin</Badge>}
+                      {u.password_reset_pending && (
+                        <Badge className="border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-50">
+                          Troca de senha pendente
+                        </Badge>
+                      )}
                       {u.access_locked && (
                         <Badge className="bg-red-100 text-red-700 hover:bg-red-100 border border-red-200 gap-1">
                           <Lock className="h-3 w-3" />
@@ -1431,6 +1463,14 @@ export default function AdminCentral() {
                         ))}
                       </div>
                     )}
+                    {u.password_reset_pending && (
+                      <div className="pt-1 text-xs text-amber-800">
+                        {u.password_reset_email_sent_at
+                          ? `Link enviado em ${new Date(u.password_reset_email_sent_at).toLocaleString("pt-BR")}. Se não chegou, use o reenvio.`
+                          : "O link ainda não foi confirmado como enviado."}
+                        {u.password_reset_email_last_error && " O último envio falhou; tente reenviar."}
+                      </div>
+                    )}
                     <div className="text-xs text-slate-500 flex flex-wrap gap-x-3 gap-y-1">
                       {u.meta_display_phone_number && (
                         <span>📱 WA: {u.meta_display_phone_number}</span>
@@ -1454,6 +1494,18 @@ export default function AdminCentral() {
                     <Button size="sm" variant="outline" onClick={() => handleSendReset(u)} className="bg-white border-[#E8F5F1] text-[#075E54] hover:bg-[#F0FDF4]">
                       <Mail className="h-4 w-4 mr-1" /> Lembrar acesso
                     </Button>
+                    {u.password_reset_pending && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleResendPasswordReset(u)}
+                        disabled={isBusy(u.id, "password-reset-resend")}
+                        className="border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                      >
+                        {isBusy(u.id, "password-reset-resend") ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Mail className="mr-1 h-4 w-4" />}
+                        {isBusy(u.id, "password-reset-resend") ? "Reenviando…" : "Reenviar link de troca"}
+                      </Button>
+                    )}
                     <Button size="sm" variant="outline" onClick={() => openNumbersDialog(u)} className="bg-white border-[#E8F5F1] text-[#075E54] hover:bg-[#F0FDF4]">
                       <MessageCircle className="h-4 w-4 mr-1" /> Números WhatsApp
                     </Button>

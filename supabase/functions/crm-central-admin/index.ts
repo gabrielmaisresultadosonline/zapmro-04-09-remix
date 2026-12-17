@@ -3,6 +3,7 @@ import { clearCommercialAccessCache, isFreeTrialEnabled } from "../_shared/plan-
 import { ADMIN_NOT_CONFIGURED_MESSAGE, isAdminCentralConfigured, verifyAdminCentral, verifyAdminCentralPassword } from "../_shared/admin-central-auth.ts";
 import { revokeManyUserSessions } from "../_shared/password-reset.ts";
 import { deliverPasswordResetLink, releasePasswordResetClaims, type PasswordResetClaim } from "../_shared/password-reset-delivery.ts";
+import { preparePendingPasswordResetResend } from "../_shared/password-reset-admin.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import {
@@ -144,10 +145,14 @@ serve(async (req) => {
       // Lotes pequenos comandados pelo painel: o SMTP nunca recebe tudo de uma vez
       // e um painel fechado no meio não perde nada (o cliente ainda pede o link).
       if ((body as any)?.retryFailed === true) {
-        await supabase.from("crm_password_reset_requirements")
-          .update({ email_attempts: 0, email_claimed_at: null })
-          .is("email_sent_at", null)
-          .gte("email_attempts", 3);
+        try {
+          // Reenvio manual: inclui também quem já teve um envio registrado, mas
+          // continua com a troca pendente. Quem concluiu não tem mais linha aqui.
+          await preparePendingPasswordResetResend(supabase);
+        } catch (prepareError) {
+          console.error("[PASSWORD-RESET] Falha ao preparar reenvio:", (prepareError as Error).message);
+          return json({ success: false, error: "Não foi possível preparar o reenvio. Nenhuma nova rodada foi confirmada." }, 500);
+        }
       }
       const { data: claimedRows, error: claimError } = await supabase.rpc("crm_password_reset_claim_email_batch", { p_limit: 8 });
       if (claimError) {
@@ -162,7 +167,12 @@ serve(async (req) => {
       let lastError = "";
       for (let index = 0; index < claims.length; index++) {
         try {
-          await deliverPasswordResetLink(supabase, claims[index]);
+          const delivery = await deliverPasswordResetLink(supabase, claims[index]);
+          if (delivery === "not_pending") {
+            // A troca foi concluída depois da reserva: não conta como envio.
+            consecutiveFailures = 0;
+            continue;
+          }
           sent += 1;
           consecutiveFailures = 0;
         } catch (deliverError) {
@@ -184,6 +194,48 @@ serve(async (req) => {
       const { count: remaining } = await pendingQuery().lt("email_attempts", 3);
       const { count: exhausted } = await pendingQuery().gte("email_attempts", 3);
       return json({ success: true, sent, failed, halted, lastError, remaining: remaining ?? 0, exhausted: exhausted ?? 0 });
+    }
+
+    if (action === "resend_password_reset_email") {
+      const userId = typeof (body as any)?.userId === "string" ? (body as any).userId : "";
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)) {
+        return json({ success: false, error: "Cadastro inválido." }, 400);
+      }
+      const requirementQuery = () => supabase.from("crm_password_reset_requirements")
+        .select("user_id").eq("user_id", userId).maybeSingle();
+      const { data: requirement, error: requirementError } = await requirementQuery();
+      if (requirementError) return json({ success: false, error: "Não foi possível conferir a troca de senha." }, 500);
+      if (!requirement) {
+        return json({ success: false, code: "not_pending", error: "Este cadastro não tem troca de senha pendente. Nenhum e-mail foi enviado." }, 409);
+      }
+
+      const { data: claimed, error: claimError } = await supabase.rpc("crm_password_reset_claim_resend", {
+        p_user_id: userId,
+        p_email: null,
+      });
+      if (claimError) {
+        console.error("[PASSWORD-RESET] Falha ao reservar reenvio individual:", claimError.message);
+        return json({ success: false, error: "Não foi possível preparar o reenvio." }, 500);
+      }
+      const claim = (Array.isArray(claimed) ? claimed[0] : claimed) as PasswordResetClaim | undefined;
+      if (!claim?.user_id) {
+        const { data: stillPending } = await requirementQuery();
+        if (!stillPending) {
+          return json({ success: false, code: "not_pending", error: "A troca acabou de ser concluída. Nenhum e-mail foi enviado." }, 409);
+        }
+        return json({ success: false, code: "cooldown", error: "Um link já foi solicitado há menos de 2 minutos. Aguarde um pouco para reenviar." }, 429);
+      }
+
+      try {
+        const delivery = await deliverPasswordResetLink(supabase, claim);
+        if (delivery === "not_pending") {
+          return json({ success: false, code: "not_pending", error: "A troca acabou de ser concluída. Nenhum e-mail foi enviado." }, 409);
+        }
+        return json({ success: true, sentAt: new Date().toISOString() });
+      } catch (deliverError) {
+        console.error("[PASSWORD-RESET] Reenvio individual não enviado:", (deliverError as Error).message);
+        return json({ success: false, error: "O provedor não confirmou o envio. Tente novamente em alguns minutos." }, 502);
+      }
     }
 
     if (action === "force_all_password_changes") {
@@ -832,8 +884,11 @@ serve(async (req) => {
 
       const profiles = await loadAll("crm_profiles", "user_id, full_name, whatsapp_number, role, created_at, access_locked, access_lock_reason, access_locked_at");
       const settings = await loadAll("crm_settings", "user_id, meta_phone_number_id, meta_display_phone_number, meta_verified_name, meta_waba_id, meta_access_token");
+      const passwordResets = await loadAll("crm_password_reset_requirements", "user_id, requested_at, email_sent_at, email_last_error");
+      const passwordResetMap = new Map(passwordResets.map((row) => [row.user_id, row]));
       const numbersMap = await loadNumbersMap();
-      const numbersError = adminLog.find((l) => l.includes("ERRO")) || null;
+      const passwordResetError = adminLog.find((l) => l.startsWith("crm_password_reset_requirements: ERRO")) || null;
+      const numbersError = adminLog.find((l) => l.includes("ERRO") && !l.startsWith("crm_password_reset_requirements:")) || null;
       adminLog.push(`auth.users: ${allUsers.length}`);
 
       const profileMap = new Map((profiles || []).map((p: any) => [p.user_id, p]));
@@ -866,6 +921,10 @@ serve(async (req) => {
           access_locked: p.access_locked === true,
           access_lock_reason: p.access_lock_reason || null,
           access_locked_at: p.access_locked_at || null,
+          password_reset_pending: passwordResetMap.has(u.id),
+          password_reset_requested_at: passwordResetMap.get(u.id)?.requested_at || null,
+          password_reset_email_sent_at: passwordResetMap.get(u.id)?.email_sent_at || null,
+          password_reset_email_last_error: passwordResetMap.get(u.id)?.email_last_error || null,
           meta_display_phone_number: s.meta_display_phone_number || null,
           meta_verified_name: s.meta_verified_name || null,
           meta_phone_number_id: s.meta_phone_number_id || null,
@@ -882,7 +941,13 @@ serve(async (req) => {
 
       adminLog.push(`conectados: ${users.filter((u) => u.connected).length}`);
       console.log("[ADMIN] list_users", adminLog.join(" | "));
-      return json({ success: true, users, numbers_error: numbersError, debug: adminLog });
+      return json({
+        success: true,
+        users,
+        numbers_error: numbersError,
+        password_reset_error: passwordResetError ? "Não foi possível ler as trocas de senha pendentes. Recarregue antes de reenviar." : null,
+        debug: adminLog,
+      });
     }
 
     // ===== Copiar fluxos entre números de qualquer cadastro =====

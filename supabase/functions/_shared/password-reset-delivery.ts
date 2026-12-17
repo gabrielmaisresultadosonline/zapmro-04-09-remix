@@ -22,8 +22,15 @@ function appBaseUrl(): string {
  * 2) grava só o hash do link, com validade;
  * 3) envia o e-mail. Qualquer falha é devolvida ao chamador, sem repetição aqui.
  */
-export async function deliverPasswordResetLink(supabase: any, claim: PasswordResetClaim): Promise<void> {
+export async function deliverPasswordResetLink(supabase: any, claim: PasswordResetClaim): Promise<"sent" | "not_pending"> {
   try {
+    // A pessoa pode ter concluído a troca depois da reserva. Como a conclusão
+    // remove a linha, esse cadastro não deve receber nem ter a senha invalidada.
+    const { data: pending, error: pendingError } = await supabase.from(TABLE)
+      .select("user_id").eq("user_id", claim.user_id).maybeSingle();
+    if (pendingError) throw new Error(pendingError.message);
+    if (!pending?.user_id) return "not_pending";
+
     if (claim.needs_invalidation) {
       // Senha aleatória que ninguém conhece: a antiga deixa de abrir a conta.
       await setUserPassword(claim.user_id, `${generateResetToken()}Aa1`);
@@ -39,13 +46,15 @@ export async function deliverPasswordResetLink(supabase: any, claim: PasswordRes
     }
 
     const token = generateResetToken();
-    const { error: tokenError } = await supabase.from(TABLE)
+    const { data: tokenRows, error: tokenError } = await supabase.from(TABLE)
       .update({
         email_token_hash: await hashResetToken(token),
         email_token_expires_at: new Date(Date.now() + RESET_LINK_HOURS * 3600 * 1000).toISOString(),
       })
-      .eq("user_id", claim.user_id);
+      .eq("user_id", claim.user_id)
+      .select("user_id");
     if (tokenError) throw new Error(tokenError.message);
+    if (!tokenRows?.length) return "not_pending";
 
     await sendCrmPasswordResetEmail({
       to: claim.email,
@@ -57,6 +66,7 @@ export async function deliverPasswordResetLink(supabase: any, claim: PasswordRes
     await supabase.from(TABLE)
       .update({ email_sent_at: new Date().toISOString(), email_last_error: null })
       .eq("user_id", claim.user_id);
+    return "sent";
   } catch (error) {
     await supabase.from(TABLE)
       .update({

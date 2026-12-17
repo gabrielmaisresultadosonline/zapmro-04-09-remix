@@ -34,8 +34,7 @@ async function sendLinkIfPending(supabase: any, args: { userId?: string; email?:
   const claim = (Array.isArray(data) ? data[0] : data) as PasswordResetClaim | undefined;
   if (!claim?.user_id) return false;
   try {
-    await deliverPasswordResetLink(supabase, claim);
-    return true;
+    return await deliverPasswordResetLink(supabase, claim) === "sent";
   } catch (deliverError) {
     console.error("[PASSWORD-RESET] Falha ao enviar link:", (deliverError as Error).message);
     return false;

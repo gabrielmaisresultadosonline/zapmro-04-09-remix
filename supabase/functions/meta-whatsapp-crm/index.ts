@@ -28,6 +28,9 @@ import {
   summarizeSentComponents,
   validateComponentsAgainstSchema,
 } from "../_shared/template-variables.ts"
+import { installSecureMetaFetch } from "../_shared/meta-secure-fetch.ts";
+// Toda chamada à Meta sai assinada com o segredo do app (ver _shared/meta-secure-fetch.ts).
+installSecureMetaFetch();
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const META_GRAPH_API_VERSION = 'v25.0';

@@ -1,6 +1,9 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 import { getConversationWindow, WINDOW_CLOSED_MESSAGE } from "../_shared/conversation-window.ts"
+import { installSecureMetaFetch } from "../_shared/meta-secure-fetch.ts";
+// Toda chamada à Meta sai assinada com o segredo do app (ver _shared/meta-secure-fetch.ts).
+installSecureMetaFetch();
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',

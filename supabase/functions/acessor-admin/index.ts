@@ -8,6 +8,9 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 import { adminCentralSecret, isAdminCentralConfigured, verifyAdminCentral } from "../_shared/admin-central-auth.ts";
+import { installSecureMetaFetch } from "../_shared/meta-secure-fetch.ts";
+// Toda chamada à Meta sai assinada com o segredo do app (ver _shared/meta-secure-fetch.ts).
+installSecureMetaFetch();
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",

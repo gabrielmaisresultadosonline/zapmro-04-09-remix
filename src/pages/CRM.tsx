@@ -4,6 +4,7 @@ import PaidFeatureLock from "@/components/crm/PaidFeatureLock";
 import { ApiKeySettingsDialog } from "@/components/crm/ApiKeySettingsDialog";
 import { CrmTwoFactorDialog, TwoFactorLockedPanel } from "@/components/crm/CrmTwoFactor";
 import AccountStatusChip from "@/components/crm/AccountStatusChip";
+import { ConversationKeywordResults } from "@/components/crm/ConversationKeywordResults";
 import { useCrmTwoFactorUnlocked } from "@/lib/crmTwoFactor";
 import { requestCrmTwoFactor } from "@/lib/crmTwoFactorSession";
 import { UnsupportedMessageDiagnostic } from "@/components/crm/UnsupportedMessageDiagnostic";
@@ -937,6 +938,9 @@ const CRM = () => {
   // com `statusFilter`: quando o usuário apaga o texto, voltamos automaticamente
   // para "Todos"; ao clicar em uma etiqueta, o campo é limpo.
   const [conversationSearch, setConversationSearch] = useState('');
+  // A busca tradicional continua filtrando nome/número. Este modo opcional
+  // procura o mesmo texto no conteúdo das mensagens do WhatsApp aberto.
+  const [conversationKeywordSearchActive, setConversationKeywordSearchActive] = useState(false);
   const [sourceFilter, setSourceFilter] = useState('all');
   const [contactListOrder, setContactListOrder] = useState<ContactListOrder>('recent_saved');
   const [contactListPeriod, setContactListPeriod] = useState<ContactListPeriod>('all');
@@ -7051,9 +7055,31 @@ const CRM = () => {
                                 setConversationSearch(v);
                                 const trimmed = v.trim();
                                 setStatusFilter(trimmed === '' ? 'all' : trimmed);
+                                if (!trimmed) setConversationKeywordSearchActive(false);
                               }}
                             />
                           </div>
+                          {conversationSearch.trim() && (
+                            <div className="flex justify-end">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={conversationKeywordSearchActive ? 'default' : 'outline'}
+                                aria-pressed={conversationKeywordSearchActive}
+                                title={conversationKeywordSearchActive
+                                  ? 'Voltar à pesquisa por nome ou número'
+                                  : 'Pesquisar esta palavra no conteúdo das conversas'}
+                                onClick={() => setConversationKeywordSearchActive(active => !active)}
+                                className="h-7 max-w-full px-2.5 rounded-lg text-[10px] font-bold gap-1.5"
+                              >
+                                <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate">Pesquisar palavras-chaves nas conversas</span>
+                                {conversationKeywordSearchActive
+                                  ? <XCircle className="w-3.5 h-3.5 shrink-0" />
+                                  : <ArrowRight className="w-3.5 h-3.5 shrink-0" />}
+                              </Button>
+                            </div>
+                          )}
                           <div className="flex items-center gap-1.5 text-[10px] font-semibold text-muted-foreground" aria-live="polite">
                             <span className={cn(
                               "h-2 w-2 rounded-full",
@@ -7088,7 +7114,7 @@ const CRM = () => {
                                         "cursor-pointer capitalize whitespace-nowrap px-3 font-bold transition-all rounded-full shrink-0",
                                         statusFilter === s ? "text-white shadow-md scale-105" : "hover:bg-muted"
                                       )}
-                                      onClick={() => { setStatusFilter(s); setConversationSearch(''); }}
+                                      onClick={() => { setStatusFilter(s); setConversationSearch(''); setConversationKeywordSearchActive(false); }}
                                     >
                                       {label}
                                     </Badge>
@@ -7101,7 +7127,7 @@ const CRM = () => {
                       </div>
                       <ScrollArea className="flex-1 min-h-0 bg-white dark:bg-[#111b21]">
                         {/* Fila de Contatos Sem Nome */}
-                        {(() => {
+                        {!conversationKeywordSearchActive && (() => {
                           const unnamed = unnamedContacts;
                           if (unnamed.length === 0) return null;
                           return (
@@ -7205,7 +7231,18 @@ const CRM = () => {
                           );
                         })()}
 
-                        {filteredContacts.length > 0 ? (
+                        {conversationKeywordSearchActive && conversationSearch.trim() ? (
+                          <ConversationKeywordResults
+                            query={conversationSearch}
+                            userId={currentUserId}
+                            activeNumberId={activeNumberId}
+                            primaryNumberId={primaryNumberIdRef.current}
+                            contacts={conversationContacts}
+                            selectedContactId={selectedContact?.id}
+                            getContactName={contact => getGoogleResolvedContact(contact).displayName}
+                            onOpenContact={contact => openChat(contact)}
+                          />
+                        ) : filteredContacts.length > 0 ? (
 
                           visibleFilteredContacts.map(contact => (
                             <SwipeableContactRow
@@ -7390,7 +7427,7 @@ const CRM = () => {
                         )}
 
                         {/* Sentinela: amplia a janela de contatos ao chegar no fim da rolagem. */}
-                        {hasMoreContactsToRender && (
+                        {!conversationKeywordSearchActive && hasMoreContactsToRender && (
                           <div ref={contactsSentinelRef} className="p-4 flex items-center justify-center gap-2 text-[11px] text-muted-foreground">
                             <div className="h-3 w-3 rounded-full border-2 border-[#00a884] border-t-transparent animate-spin" />
                             Carregando mais contatos...

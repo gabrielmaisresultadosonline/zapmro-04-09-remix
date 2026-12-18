@@ -169,3 +169,8 @@
 - [x] Pagamento do plano em janela dentro do CRM (aviso de acesso travado, tarjas e vencimento do topo), com conferência em tempo real que já libera o plano.
 - [ ] Conferir um pagamento real e o topo do CRM na VPS: depende de atualizar o servidor e de uma conta de cliente.
 - [ ] Impedir no servidor que as chaves cheguem ao navegador antes do código do autenticador: aguardando decisão do dono (mudança grande).
+
+- [x] Manter a pesquisa de Conversas por nome/número e adicionar caixa opcional para procurar a palavra digitada no conteúdo das mensagens.
+- [x] Mostrar uma conversa por contato, com a linha completa da ocorrência mais recente, e abrir diretamente a conversa ao clicar; escopo por cadastro e WhatsApp aberto.
+- [x] Validar regras em testes e conferir a lista com dados fictícios no navegador em celular e computador.
+- [ ] Conferir a pesquisa com mensagens reais dentro de um cadastro conectado: depende da sessão do usuário no CRM.

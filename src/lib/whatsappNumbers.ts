@@ -337,6 +337,41 @@ export async function copyFlowsToNumber(
   return { success: true, count: Number(data?.copied ?? 0) };
 }
 
+/** Quantos contatos estão salvos em um WhatsApp do cadastro. */
+export async function countNumberContacts(userId: string, numberId: string): Promise<number> {
+  const { count, error } = await supabase
+    .from("crm_contacts" as any)
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("whatsapp_number_id", numberId);
+  if (error) {
+    console.warn("[whatsappNumbers] falha ao contar contatos:", error.message);
+    return 0;
+  }
+  return count ?? 0;
+}
+
+/**
+ * Copia os contatos salvos de um WhatsApp para outro do mesmo cadastro.
+ * A origem fica intacta e quem já existe no destino não é duplicado.
+ */
+export async function copyContactsToNumber(
+  userId: string,
+  sourceNumberId: string,
+  targetNumberId: string,
+): Promise<{ success: boolean; copied: number; skipped: number; error?: string }> {
+  if (!sourceNumberId || !targetNumberId || sourceNumberId === targetNumberId) {
+    return { success: false, copied: 0, skipped: 0, error: "Escolha um WhatsApp de destino diferente da origem" };
+  }
+  const { data, error } = await (supabase as any).rpc("crm_copy_contacts_to_number", {
+    p_user_id: userId,
+    p_source_number_id: sourceNumberId,
+    p_target_number_id: targetNumberId,
+  });
+  if (error) return { success: false, copied: 0, skipped: 0, error: error.message };
+  return { success: true, copied: Number(data?.copied ?? 0), skipped: Number(data?.skipped ?? 0) };
+}
+
 export async function disconnectNumber(
   userId: string,
   numberId: string,

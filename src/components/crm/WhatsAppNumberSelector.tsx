@@ -217,7 +217,7 @@ export function WhatsAppNumberSelector({
                     {record.access_pin ? " • protegido por senha" : ""}
                   </p>
                   {!isNumberConnected(record) && (
-                    <p className="mt-1 text-xs font-semibold text-amber-600">Desconectado • conteúdos preservados</p>
+                    <p className="mt-1 text-xs font-semibold text-amber-600">Desconectado • conteúdos preservados. Use o botão de copiar para levar fluxos, templates e contatos a outro WhatsApp.</p>
                   )}
                 </div>
                 <div className="flex w-full items-center justify-end gap-2 sm:w-auto sm:shrink-0">
@@ -226,7 +226,7 @@ export function WhatsAppNumberSelector({
                   </Button>
                   <button
                     type="button"
-                    title="Copiar fluxos e templates"
+                    title="Copiar fluxos, templates e contatos"
                     aria-label={`Copiar conteúdos de ${describeNumber(record)}`}
                     onClick={() => setCopySource(record)}
                     className="p-2 rounded-lg text-onboarding-muted hover:text-onboarding-foreground hover:bg-onboarding-border/60 transition"

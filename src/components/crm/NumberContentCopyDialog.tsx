@@ -1,10 +1,12 @@
 import { requestCrmTwoFactor } from "@/lib/crmTwoFactorSession";
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
-import { Copy, FileText, Loader2, Workflow, X } from "lucide-react";
+import { Copy, FileText, Loader2, Users, Workflow, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import {
+  copyContactsToNumber,
   copyFlowsToNumber,
+  countNumberContacts,
   describeNumber,
   fetchUserFlows,
   fetchUserTemplates,
@@ -33,6 +35,9 @@ export function NumberContentCopyDialog({ userId, source, numbers, onClose }: Nu
   const [templates, setTemplates] = useState<SavedTemplateSummary[]>([]);
   const [selectedFlows, setSelectedFlows] = useState<Set<string>>(new Set());
   const [selectedTemplates, setSelectedTemplates] = useState<Set<string>>(new Set());
+  const [contactCount, setContactCount] = useState(0);
+  const [copyContacts, setCopyContacts] = useState(false);
+  const [contactResult, setContactResult] = useState<{ success: boolean; message: string } | null>(null);
   const [targetId, setTargetId] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -45,12 +50,13 @@ export function NumberContentCopyDialog({ userId, source, numbers, onClose }: Nu
 
   useEffect(() => {
     let active = true;
-    void Promise.all([fetchUserFlows(userId), fetchUserTemplates(userId)]).then(([allFlows, allTemplates]) => {
+    void Promise.all([fetchUserFlows(userId), fetchUserTemplates(userId), countNumberContacts(userId, source.id)]).then(([allFlows, allTemplates, totalContacts]) => {
       if (!active) return;
       const sourceFlows = allFlows.filter((flow) => flow.whatsapp_number_id === source.id);
       const sourceTemplates = allTemplates.filter((template) => template.whatsapp_number_id === source.id);
       setFlows(sourceFlows);
       setTemplates(sourceTemplates);
+      setContactCount(totalContacts);
       setTargetId(targets[0]?.id ?? "");
       setLoading(false);
     });
@@ -66,12 +72,29 @@ export function NumberContentCopyDialog({ userId, source, numbers, onClose }: Nu
     });
   };
 
+  const nothingSelected = selectedFlows.size === 0 && selectedTemplates.size === 0 && !copyContacts;
+
   const copySelected = async () => {
-    if (!targetId || (selectedFlows.size === 0 && selectedTemplates.size === 0)) return;
+    if (!targetId || nothingSelected) return;
     // Copiar templates cria templates na Meta: exige o autenticador do cadastro.
     if (selectedTemplates.size > 0 && !(await requestCrmTwoFactor())) return;
     setSaving(true);
     setResults([]);
+    setContactResult(null);
+
+    if (copyContacts) {
+      const contactsCopy = await copyContactsToNumber(userId, source.id, targetId);
+      if (!contactsCopy.success) {
+        setContactResult({ success: false, message: contactsCopy.error || "Não foi possível copiar os contatos" });
+        toast.error(contactsCopy.error || "Não foi possível copiar os contatos");
+        setSaving(false);
+        return;
+      }
+      const message = `${contactsCopy.copied} contato(s) copiado(s)` + (contactsCopy.skipped > 0 ? ` • ${contactsCopy.skipped} já existiam no destino e foram mantidos` : "");
+      setContactResult({ success: true, message });
+      toast.success(message);
+      setCopyContacts(false);
+    }
 
     if (selectedFlows.size > 0) {
       const flowResult = await copyFlowsToNumber(userId, [...selectedFlows], targetId);
@@ -170,6 +193,31 @@ export function NumberContentCopyDialog({ userId, source, numbers, onClose }: Nu
                 onToggle={(id) => toggle(setSelectedTemplates, id)}
                 onSelectAll={() => setSelectedTemplates(new Set(selectedTemplates.size === templates.length ? [] : templates.map((template) => template.id)))}
               />
+              {templates.length > 0 && (
+                <p className="-mt-3 text-xs text-muted-foreground">Os templates marcados são criados no WhatsApp de destino e enviados de novo para aprovação da Meta.</p>
+              )}
+
+              <section className="rounded-lg border border-border">
+                <div className="border-b border-border p-3">
+                  <h3 className="flex items-center gap-2 text-sm font-bold"><Users className="h-4 w-4 text-primary" />Contatos ({contactCount})</h3>
+                </div>
+                {contactCount === 0 ? <p className="p-4 text-xs text-muted-foreground">Este WhatsApp não possui contatos salvos.</p> : (
+                  <label className="flex cursor-pointer items-start gap-3 p-3 hover:bg-muted/50">
+                    <input type="checkbox" checked={copyContacts} onChange={(event) => setCopyContacts(event.target.checked)} className="mt-0.5 h-4 w-4 accent-primary" />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold">Copiar todos os {contactCount} contatos</span>
+                      <span className="block text-xs text-muted-foreground">Leva nome, etiquetas e situação de cada contato. Quem já existe no destino não é duplicado, e as mensagens antigas continuam neste WhatsApp.</span>
+                    </span>
+                  </label>
+                )}
+              </section>
+
+              {contactResult && (
+                <div className={`rounded-md border p-3 text-xs ${contactResult.success ? "border-primary/30 bg-primary/10" : "border-destructive/30 bg-destructive/10"}`}>
+                  <p className="font-bold text-foreground">Contatos</p>
+                  <p className="mt-1 text-muted-foreground">{contactResult.message}</p>
+                </div>
+              )}
 
               {results.length > 0 && (
                 <div className="space-y-2 border-t border-border pt-4">
@@ -188,7 +236,7 @@ export function NumberContentCopyDialog({ userId, source, numbers, onClose }: Nu
 
         <footer className="flex flex-col-reverse gap-2 border-t border-border p-4 sm:flex-row sm:justify-end">
           <button type="button" onClick={onClose} className="h-10 rounded-md border border-border px-4 text-sm font-semibold text-foreground hover:bg-muted">Fechar</button>
-          <button type="button" onClick={copySelected} disabled={saving || !targetId || (selectedFlows.size === 0 && selectedTemplates.size === 0)} className="flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+          <button type="button" onClick={copySelected} disabled={saving || !targetId || nothingSelected} className="flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Copy className="h-4 w-4" />}
             {saving ? "Copiando..." : "Copiar selecionados"}
           </button>

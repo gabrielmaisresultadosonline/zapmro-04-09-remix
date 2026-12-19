@@ -174,3 +174,6 @@
 - [x] Mostrar uma conversa por contato, com a linha completa da ocorrência mais recente, e abrir diretamente a conversa ao clicar; escopo por cadastro e WhatsApp aberto.
 - [x] Validar regras em testes e conferir a lista com dados fictícios no navegador em celular e computador.
 - [ ] Conferir a pesquisa com mensagens reais dentro de um cadastro conectado: depende da sessão do usuário no CRM.
+
+- [x] Copiar os contatos de um WhatsApp (conectado ou desconectado) para outro conectado, junto com fluxos e templates, sem duplicar nem remover nada da origem.
+- [ ] Conferir a cópia de contatos e o reenvio de templates na VPS com dois números reais: depende de atualizar o servidor.
